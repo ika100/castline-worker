@@ -1,5 +1,9 @@
 # castline-worker
 
+> [!WARNING]
+> **Under construction, not ready for use.** Castline is being built in the open; nothing here works end to end yet.
+> There is **no license yet**: the code is visible but not licensed for reuse. A license follows once milestone M1 works.
+
 Worker: one slot of pinned sdlc-foundry, own worktree and token, pulls its next unit from control
 
 Owned by @ika100.
