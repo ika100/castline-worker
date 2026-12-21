@@ -1,4 +1,4 @@
-"""Worker: one slot of pinned sdlc-foundry, own worktree and token, pulls its next unit from control"""
+"""Worker: one slot of pinned sdlc-foundry that pulls its next unit from control."""
 
 from importlib.metadata import version
 
