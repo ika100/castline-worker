@@ -1,0 +1,14 @@
+# Vulnerabilities this repo accepts after a review (platform spec 232). Both image scans of ci.yml read this file:
+# main's build and the release tag's release-image job. Each entry names one CVE or GHSA id, a statement (why the
+# finding does not affect this app) and an unquoted expired_at date at most 30 days ahead. On that date the scans stop
+# ignoring the finding and scripts/accepted-cves.sh fails the build, so it is fixed or reviewed again. The release names
+# the accepted ids (cplat component release wait, the CHANGELOG entry) and so does the prod promotion PR's evidence.
+# Check it with `bash scripts/accepted-cves.sh` or `cplat component release accepted`. Example:
+#
+# vulnerabilities:
+#   - id: CVE-0000-00000
+#     statement: libssl in the distroless base; the app does not use QUIC and no patched base image exists yet
+#     expired_at: 2027-01-03
+#
+# Repo-owned: /platform:update never overwrites it.
+vulnerabilities: []

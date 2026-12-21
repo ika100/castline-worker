@@ -1,0 +1,39 @@
+name: tokens
+
+# Spec 235: warn before a platform token this repo holds expires (a GitHub issue, closed again once the token is renewed).
+on:
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: token-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: token check
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    env:
+      DELIVERED_GITOPS_TOKEN: ${{ secrets.GITOPS_TOKEN != '' }}
+      DELIVERED_PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN != '' }}
+      DELIVERED_SERVICE_REPOS_READ_TOKEN: ${{ secrets.SERVICE_REPOS_READ_TOKEN != '' }}
+      DELIVERED_ALERTS_TOKEN: ${{ secrets.ALERTS_TOKEN != '' }}
+      DELIVERED_SYSTEMS_TOKEN: ${{ secrets.SYSTEMS_TOKEN != '' }}
+      DELIVERED_CI_RUNNER: ${{ vars.CI_RUNNER != '' }}
+      DELIVERED_PLATFORM_APP_ID: ${{ vars.PLATFORM_APP_ID != '' }}
+      DELIVERED_PLATFORM_APP_PRIVATE_KEY: ${{ secrets.PLATFORM_APP_PRIVATE_KEY != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Check the platform tokens
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITOPS_TOKEN: ${{ secrets.GITOPS_TOKEN }}
+          PLATFORM_APP_ID: ${{ vars.PLATFORM_APP_ID }}
+          PLATFORM_APP_PRIVATE_KEY: ${{ secrets.PLATFORM_APP_PRIVATE_KEY }}
+        run: bash scripts/token-check.sh GITOPS_TOKEN

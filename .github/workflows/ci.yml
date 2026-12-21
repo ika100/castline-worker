@@ -1,0 +1,537 @@
+name: ci
+
+on:
+  push:
+    paths-ignore: ['**.md', 'docs/**', '.claude/**']
+    # other branches get CI from their PR only: a push trigger on them too ran every job twice (sdlc-foundry #104)
+    branches: [main]
+    tags:
+      - 'v*.*.*'
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]   # edited: a corrected PR title is checked again
+  workflow_dispatch:
+
+env:
+  PUBLISH: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
+
+# Least privilege by default; jobs that publish packages declare what they need.
+permissions:
+  contents: read
+
+# A newer push to the same pull request cancels the older run (main and tags always run to completion).
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}${{ github.event.action == 'edited' && '-edited' || '' }}   # a title edit never cancels a running build
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: changes (code or docs only)
+    # #1375: a pull request that changes only docs/** and CHANGELOG.md runs pr-title, spec-check and detect-secrets; the
+    # code jobs report skipped, which satisfies a required check (a workflow skipped by paths-ignore leaves it pending).
+    # main runs every job; a release tag runs none of them (main-ci checks main's run on the tagged commit instead).
+    # When this job fails, its output is empty and every code job runs: no change skips a gate by accident.
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0   # the diff against the base branch
+      - name: Does the change touch more than docs/** and CHANGELOG.md?
+        id: diff
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            code=false
+            echo "a release tag: main's ci run on ${GITHUB_SHA} ran the gates (main-ci checks it)"
+          elif [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            code=true
+          else
+            files=$(git diff --name-only "origin/${GITHUB_BASE_REF}...HEAD")
+            echo "changed files:"; awk '{print "  " $0}' <<< "$files"
+            # any file outside docs/ and CHANGELOG.md (and an empty diff) is a code change: every job runs
+            code=$(grep -Evq '^(docs/|CHANGELOG\.md$)' <<< "$files" && echo true || echo false)
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
+  quality:
+    name: quality (ruff + mypy)
+    needs: changes
+    if: needs.changes.outputs.code != 'false' && !cancelled()
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: vars.PLATFORM_APP_ID != ''
+      - name: GitHub App token (wheels, spec 242)
+        id: app
+        if: vars.PLATFORM_APP_ID != ''
+        env:
+          PLATFORM_APP_ID: ${{ vars.PLATFORM_APP_ID }}
+          PLATFORM_APP_PRIVATE_KEY: ${{ secrets.PLATFORM_APP_PRIVATE_KEY }}
+        run: bash scripts/app-token.sh wheels --netrc
+      - uses: jetify-com/devbox-install-action@8c6a66ed6273138b1915457069de78cb52fe3bd7 # v0.15.0
+        if: runner.environment == 'github-hosted'   # self-hosted runner images ship devbox (docs/self-hosted-runners.md)
+        with:
+          enable-cache: true
+      - run: devbox run quality
+
+  test:
+    name: test (pytest + coverage)
+    needs: changes
+    if: needs.changes.outputs.code != 'false' && !cancelled()
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: vars.PLATFORM_APP_ID != ''
+      - name: GitHub App token (wheels, spec 242)
+        id: app
+        if: vars.PLATFORM_APP_ID != ''
+        env:
+          PLATFORM_APP_ID: ${{ vars.PLATFORM_APP_ID }}
+          PLATFORM_APP_PRIVATE_KEY: ${{ secrets.PLATFORM_APP_PRIVATE_KEY }}
+        run: bash scripts/app-token.sh wheels --netrc
+      - uses: jetify-com/devbox-install-action@8c6a66ed6273138b1915457069de78cb52fe3bd7 # v0.15.0
+        if: runner.environment == 'github-hosted'   # self-hosted runner images ship devbox (docs/self-hosted-runners.md)
+        with:
+          enable-cache: true
+      - run: devbox run test
+
+  security:
+    name: security (pip-audit + detect-secrets + bandit)
+    needs: changes
+    if: github.ref_type != 'tag' && !cancelled()   # a docs-only change runs detect-secrets alone
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jetify-com/devbox-install-action@8c6a66ed6273138b1915457069de78cb52fe3bd7 # v0.15.0
+        if: runner.environment == 'github-hosted'   # self-hosted runner images ship devbox (docs/self-hosted-runners.md)
+        with:
+          enable-cache: true
+      - run: devbox run security
+        if: needs.changes.outputs.code != 'false'
+      - name: detect-secrets only (the change touches only docs/** and CHANGELOG.md)
+        if: needs.changes.outputs.code == 'false'
+        run: devbox run secrets-scan
+
+  ci-extra:
+    name: ci-extra
+    needs: changes
+    if: needs.changes.outputs.code != 'false' && !cancelled()
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Is a ci-extra recipe defined?
+        id: recipe
+        run: |
+          if grep -qs '"ci-extra"[[:space:]]*:' devbox.json; then
+            echo "defined=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "defined=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::no ci-extra recipe is defined in devbox.json: nothing to run (spec 086)"
+          fi
+      - uses: jetify-com/devbox-install-action@8c6a66ed6273138b1915457069de78cb52fe3bd7 # v0.15.0
+        if: runner.environment == 'github-hosted' && steps.recipe.outputs.defined == 'true'   # self-hosted runner images ship devbox (docs/self-hosted-runners.md)
+        with:
+          enable-cache: true
+      - run: devbox run ci-extra
+        if: steps.recipe.outputs.defined == 'true'
+
+  pr-title:
+    name: pr-title (conventional commits)
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    if: github.event_name == 'pull_request'
+    steps:
+      - name: Validate PR title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(feat|fix|docs|style|refactor|perf|test|chore|ci|build|revert)(\(.+\))?!?: .{1,72}$'
+          if ! echo "$PR_TITLE" | grep -qE "$pattern"; then
+            echo "ERROR: PR title does not follow Conventional Commits."
+            echo "  Got:     $PR_TITLE"
+            echo "  Pattern: type(scope): description (≤72 chars)"
+            echo "  Example: feat(api): add /health endpoint"
+            exit 1
+          fi
+          echo "OK: PR title is valid."
+
+  branch-name:
+    name: branch-name (naming convention)
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    if: github.event_name == 'pull_request'
+    continue-on-error: true
+    steps:
+      - name: Validate branch name
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          pattern='^(feature|fix|chore|docs|refactor|perf|test|release)/.+'
+          if ! echo "$BRANCH" | grep -qE "$pattern"; then
+            echo "WARNING: Branch does not follow naming convention."
+            echo "  Got:      $BRANCH"
+            echo "  Expected: type/slug — e.g. feature/add-health-endpoint"
+            echo "  This warning does not block the PR."
+          else
+            echo "OK: Branch name is valid."
+          fi
+
+  docker:
+    name: docker (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    needs: changes
+    if: github.ref_type != 'tag' && needs.changes.outputs.code != 'false' && !cancelled()   # spec 106: a release tag re-tags the tested sha image (release-image), it never rebuilds
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each architecture builds natively (no QEMU). Developers on Apple silicon run arm64 k3d/Docker nodes and cannot
+        # pull an amd64-only image ("no match for platform in manifest"), so main/tags publish both; PR builds are amd64 only.
+        # vars.CI_DOCKER_MATRIX (JSON, e.g. '[{"arch":"amd64","runner":"lan-myrepo"}]') replaces the matrix on self-hosted runners
+        include: ${{ fromJSON(vars.CI_DOCKER_MATRIX || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && '[{"arch":"amd64","runner":"ubuntu-latest"},{"arch":"arm64","runner":"ubuntu-24.04-arm"}]' || '[{"arch":"amd64","runner":"ubuntu-latest"}]')) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: vars.PLATFORM_APP_ID != ''
+      - name: GitHub App token (wheels, spec 242)
+        id: app
+        if: vars.PLATFORM_APP_ID != ''
+        env:
+          PLATFORM_APP_ID: ${{ vars.PLATFORM_APP_ID }}
+          PLATFORM_APP_PRIVATE_KEY: ${{ secrets.PLATFORM_APP_PRIVATE_KEY }}
+        run: bash scripts/app-token.sh wheels --netrc
+
+      - name: Check the accepted vulnerabilities (.trivyignore.yaml)
+        # spec 232: an entry without a reason, expired, or more than 30 days ahead fails the build
+        run: bash scripts/accepted-cves.sh
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: env.PUBLISH == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # the first push of a new GHCR package races between the two architecture jobs and one of them gets "denied"
+      # (#866): a publishing build retries once, which is a cached build of a few seconds
+      - name: Build (and push by digest when publishing)
+        id: build-try
+        continue-on-error: ${{ env.PUBLISH == 'true' }}
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=image,name=ghcr.io/${{ github.repository }},push-by-digest=true,name-canonical=true,push=${{ env.PUBLISH }}
+          secret-files: ${{ steps.app.outputs.netrc && format('netrc={0}', steps.app.outputs.netrc) || '' }}
+          # the GitHub Actions cache only on GitHub-hosted runners: on self-hosted ones exporting every layer over the
+          # site's uplink costs more than it saves (docs/self-hosted-runners.md)
+          cache-from: ${{ runner.environment == 'github-hosted' && format('type=gha,scope={0}', matrix.arch) || '' }}
+          cache-to: ${{ runner.environment == 'github-hosted' && format('type=gha,mode=max,ignore-error=true,scope={0}', matrix.arch) || '' }}
+
+      - name: Pause before the retry
+        if: steps.build-try.outcome == 'failure'
+        run: sleep 20
+
+      - name: Build again after a failed push
+        id: build-retry
+        if: steps.build-try.outcome == 'failure'
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=image,name=ghcr.io/${{ github.repository }},push-by-digest=true,name-canonical=true,push=${{ env.PUBLISH }}
+          secret-files: ${{ steps.app.outputs.netrc && format('netrc={0}', steps.app.outputs.netrc) || '' }}
+          # the GitHub Actions cache only on GitHub-hosted runners: on self-hosted ones exporting every layer over the
+          # site's uplink costs more than it saves (docs/self-hosted-runners.md)
+          cache-from: ${{ runner.environment == 'github-hosted' && format('type=gha,scope={0}', matrix.arch) || '' }}
+          cache-to: ${{ runner.environment == 'github-hosted' && format('type=gha,mode=max,ignore-error=true,scope={0}', matrix.arch) || '' }}
+
+      - name: Image digest
+        id: build
+        run: echo "digest=${{ steps.build-retry.outputs.digest || steps.build-try.outputs.digest }}" >> "$GITHUB_OUTPUT"
+
+      - name: Scan the image for fixable HIGH/CRITICAL vulnerabilities
+        if: env.PUBLISH == 'true'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+          # the digest is one architecture's image: resolve it for this runner's platform, not the default (amd64)
+          TRIVY_PLATFORM: linux/${{ matrix.arch }}
+        with:
+          image-ref: ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          format: json
+          output: image-scan-${{ matrix.arch }}.json
+          trivyignores: .trivyignore.yaml   # the reviewed, accepted findings (spec 232)
+          # releases (v*.*.* tags) are blocked by findings; main builds only report them
+          exit-code: ${{ startsWith(github.ref, 'refs/tags/v') && '1' || '0' }}
+
+      - name: Show the scan findings
+        if: always() && env.PUBLISH == 'true'
+        run: jq -r '.Results[]? | .Vulnerabilities[]? | "\(.Severity) \(.VulnerabilityID) \(.PkgName) \(.InstalledVersion) fixed in \(.FixedVersion)"' image-scan-${{ matrix.arch }}.json || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && env.PUBLISH == 'true'
+        with:
+          name: image-scan-${{ matrix.arch }}
+          path: image-scan-${{ matrix.arch }}.json
+          if-no-files-found: ignore
+
+      - name: Write the SBOM (CycloneDX)
+        if: env.PUBLISH == 'true'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+          # the digest is one architecture's image: resolve it for this runner's platform, not the default (amd64)
+          TRIVY_PLATFORM: linux/${{ matrix.arch }}
+        with:
+          image-ref: ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}
+          format: cyclonedx
+          output: sbom-${{ matrix.arch }}.cdx.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: env.PUBLISH == 'true'
+        with:
+          name: sbom-${{ matrix.arch }}
+          path: sbom-${{ matrix.arch }}.cdx.json
+          retention-days: 90
+
+      - name: Export digest
+        if: env.PUBLISH == 'true'
+        run: |
+          mkdir -p /tmp/digests
+          digest="${{ steps.build.outputs.digest }}"
+          touch "/tmp/digests/${digest#sha256:}"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: env.PUBLISH == 'true'
+        with:
+          name: digests-${{ matrix.arch }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  main-ci:
+    name: main-ci (main's ci run on the tagged commit passed)
+    # #1375: a release tag runs no gate again. It publishes only a commit whose ci run on main concluded success with
+    # quality, test and security passed (what cplat component release wait --commit checked before the tag); a tag on any
+    # other commit fails here, and nothing is published.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    permissions:
+      actions: read   # main's ci runs and their jobs
+    steps:
+      - name: Check main's ci run on the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/actions"
+          get() { curl -fsSL --retry 3 -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" "$1"; }
+          for try in $(seq 1 90); do   # up to 45 minutes while main's run is still going
+            run=$(get "${api}/workflows/ci.yml/runs?branch=main&event=push&head_sha=${GITHUB_SHA}&per_page=50" \
+              | jq -c --arg sha "$GITHUB_SHA" '[.workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and .event == "push")] | max_by(.id) // empty')
+            if [ -z "$run" ]; then
+              if [ "$try" -ge 6 ]; then
+                echo "::error::no ci run on main for ${GITHUB_SHA}: a release tags only a commit main's ci run built and passed; merge it to main, wait for that run, then tag it. Nothing is published."
+                exit 1
+              fi
+              echo "no ci run on main for ${GITHUB_SHA} yet"; sleep 30; continue
+            fi
+            id=$(jq -r .id <<< "$run"); status=$(jq -r .status <<< "$run")
+            conclusion=$(jq -r '.conclusion // ""' <<< "$run"); url=$(jq -r .html_url <<< "$run")
+            if [ "$status" != completed ]; then echo "main's ci run ${url} is ${status}"; sleep 30; continue; fi
+            if [ "$conclusion" != success ]; then
+              echo "::error::main's ci run ${url} on ${GITHUB_SHA} concluded ${conclusion}: fix it on main and release again. Nothing is published."
+              exit 1
+            fi
+            jobs=$(get "${api}/runs/${id}/jobs?per_page=100")
+            for gate in quality test security; do
+              got=$(jq -r --arg g "$gate" '[.jobs[] | select(.name == $g or (.name | startswith($g + " ")))] | if length == 0 then "no such job" elif all(.conclusion == "success") then "success" else (map(.name + ": " + (.conclusion // "none")) | join(", ")) end' <<< "$jobs")
+              if [ "$got" != success ]; then
+                echo "::error::main's ci run ${url} on ${GITHUB_SHA}: gate ${gate}: ${got}. Nothing is published."
+                exit 1
+              fi
+            done
+            echo "OK: main's ci run ${url} passed quality, test and security on ${GITHUB_SHA}"
+            exit 0
+          done
+          echo "::error::main's ci run on ${GITHUB_SHA} has not finished after 45 minutes: rerun this job once it passed"
+          exit 1
+
+  release-image:
+    name: release-image (re-tag the image main already built and tested)
+    # Spec 106: a v*.*.* tag never rebuilds. It gives the sha-<40> image of the tagged commit its X.Y.Z, X.Y and X tags
+    # (same manifest, same digest), so prod runs what staging tested.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: main-ci   # #1375: main's ci run on the tagged commit passed the gates
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+      NO_IMAGE: no published sha-<40> image
+    steps:
+      # spec 232: the scan below reads the repo's accepted vulnerabilities, so fetch that file (and its check) only
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            .trivyignore.yaml
+            scripts/accepted-cves.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Check the accepted vulnerabilities (.trivyignore.yaml)
+        # spec 232: an entry without a reason, expired, or more than 30 days ahead fails the build
+        run: bash scripts/accepted-cves.sh
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve the tested sha image
+        id: tested
+        run: |
+          src="${IMAGE}:sha-${GITHUB_SHA}"
+          if ! docker buildx imagetools inspect "$src" --raw > manifest.json; then
+            echo "::error::${NO_IMAGE} for ${GITHUB_SHA}: merge to main and wait for its CI before tagging"
+            exit 1
+          fi
+          echo "digest=sha256:$(sha256sum manifest.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Scan the image for fixable HIGH/CRITICAL vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          image-ref: ghcr.io/${{ github.repository }}@${{ steps.tested.outputs.digest }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          format: json
+          output: image-scan-release.json
+          trivyignores: .trivyignore.yaml   # the reviewed, accepted findings (spec 232)
+          # releases are blocked by findings; the scanned image is the one that gets the release tags
+          exit-code: '1'
+
+      - name: Show the scan findings
+        if: always()
+        run: jq -r '.Results[]? | .Vulnerabilities[]? | "\(.Severity) \(.VulnerabilityID) \(.PkgName) \(.InstalledVersion) fixed in \(.FixedVersion)"' image-scan-release.json || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: image-scan-release
+          path: image-scan-release.json
+          if-no-files-found: ignore
+
+      - name: Tag the tested image X.Y.Z, X.Y and X
+        env:
+          DIGEST: ${{ steps.tested.outputs.digest }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          docker buildx imagetools create -t "${IMAGE}:${version}" -t "${IMAGE}:${version%.*}" -t "${IMAGE}:${version%%.*}" "${IMAGE}@${DIGEST}"
+
+  docker-publish:
+    name: docker (publish multi-arch manifest)
+    if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [quality, test, security, ci-extra, docker]
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: /tmp/digests
+          pattern: digests-*
+          merge-multiple: true
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Docker metadata
+        id: meta
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+            type=sha,prefix=sha-,format=long
+            type=sha,prefix=sha-,format=short
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create the multi-arch manifest
+        working-directory: /tmp/digests
+        run: |
+          # word splitting of the tag/digest lists is intended
+          # shellcheck disable=SC2046
+          docker buildx imagetools create $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+            $(printf 'ghcr.io/${{ github.repository }}@sha256:%s ' *)
+
+  pin-dev:
+    name: pin-dev (ask the system repo to pin dev to this build)
+    # Spec 062 / ADR-027: the system repo's pin-dev workflow opens a PR pinning dev to sha-<40> and merges it after CI.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: docker-publish
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: vars.PLATFORM_APP_ID != ''
+      - name: GitHub App token (pin-dev, spec 242)
+        id: app
+        if: vars.PLATFORM_APP_ID != '' && hashFiles('.platform-app.yml') != ''
+        env:
+          PLATFORM_APP_ID: ${{ vars.PLATFORM_APP_ID }}
+          PLATFORM_APP_PRIVATE_KEY: ${{ secrets.PLATFORM_APP_PRIVATE_KEY }}
+        run: bash scripts/app-token.sh pin-dev
+      - name: Dispatch pin-dev to the system repo
+        env:
+          GH_TOKEN: ${{ vars.PLATFORM_APP_ID != '' && steps.app.outputs.token || secrets.GITOPS_TOKEN }}
+          SERVICE: ${{ github.event.repository.name }}
+        run: |
+          if [ ! -f .platform-app.yml ]; then
+            echo "::notice::no .platform-app.yml: dev is not pinned automatically (link the repo to its system repo with /shared:new-service --app, spec 062)"
+            exit 0
+          fi
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::GITOPS_TOKEN is not set, so dev is not pinned automatically. Create a fine-grained token with Contents read and write on the system repo, then: gh secret set GITOPS_TOKEN -R $GITHUB_REPOSITORY (spec 062)"
+            exit 0
+          fi
+          tag="sha-${GITHUB_SHA}"   # spec 078: the full sha is the pin format
+          sed -n 's/^ *- *\([^ #]*\).*/\1/p' .platform-app.yml | while read -r app; do
+            rc=0
+            out=$(gh api "repos/$app/dispatches" -f event_type=pin-dev -f "client_payload[service]=$SERVICE" -f "client_payload[tag]=$tag" 2>&1) || rc=$?
+            if [ "$rc" -ne 0 ]; then
+              echo "$out"
+              case "$out" in
+                *"HTTP 401"*) echo "::error::GITOPS_TOKEN was rejected by GitHub (expired or invalid): renew it with gh secret set GITOPS_TOKEN -R $GITHUB_REPOSITORY" ;;
+              esac
+              exit "$rc"
+            fi
+            echo "asked $app to pin dev to $SERVICE:$tag"
+          done
