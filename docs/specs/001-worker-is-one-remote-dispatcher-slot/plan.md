@@ -10,6 +10,7 @@ tasks:
     covers: []
     parallel_safe: true
     depends_on: []
+    done: true
   - id: t2
     title: Settings, clock, claim/check models and the startup isolation guard
     files: [src/castline_worker/config.py, src/castline_worker/clock.py, src/castline_worker/models.py, src/castline_worker/isolation.py, docs/env-vars.md, tests/unit/test_config.py, tests/unit/test_models.py, tests/unit/test_isolation.py]
