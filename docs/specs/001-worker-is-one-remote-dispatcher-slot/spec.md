@@ -1,7 +1,7 @@
 ---
 spec_id: 001-worker-is-one-remote-dispatcher-slot
 title: Worker is one remote dispatcher slot that builds one claimed unit per container life, isolated, and reports back
-status: approved
+status: building
 priority: P1
 shape: service-python
 parent: ika100/castline-gitops:001-m1-one-owner-s-server
@@ -289,3 +289,4 @@ adversarial cluster tests are castline-gitops's; this repo's tests cover what th
 
 - 2026-12-24 created from the system plan, with its criteria (spec 147)
 - 2026-12-24 approved
+- 2026-12-24 building
