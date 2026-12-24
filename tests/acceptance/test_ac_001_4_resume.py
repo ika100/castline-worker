@@ -7,8 +7,6 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-import pytest
-
 HEAD_BUILD = """
 import json, os, subprocess, sys
 claim = json.load(sys.stdin)
@@ -37,36 +35,6 @@ def _git(cwd: Path, *args: str) -> str:
         ["git", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True
     )
     return out.stdout.strip()
-
-
-@pytest.fixture()
-def remote(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
-    """A bare repo standing in for github.com/owner/repo, reached through url.insteadOf."""
-    work = tmp_path / "seed"
-    work.mkdir()
-    _git(work, "init", "-q", "-b", "main")
-    (work / "file.txt").write_text("main\n")
-    _git(work, "add", ".")
-    _git(work, "commit", "-q", "-m", "main")
-    _git(work, "checkout", "-q", "-b", "unit/12")
-    (work / "file.txt").write_text("checkpoint\n")
-    _git(work, "commit", "-q", "-am", "checkpoint")
-    checkpoint = _git(work, "rev-parse", "HEAD")
-    (work / "file.txt").write_text("later\n")
-    _git(work, "commit", "-q", "-am", "later")
-    later = _git(work, "rev-parse", "HEAD")
-    main = _git(work, "rev-parse", "main")
-    base = tmp_path / "remote"
-    (base / "owner").mkdir(parents=True)
-    _git(tmp_path, "clone", "-q", "--bare", str(work), str(base / "owner" / "repo.git"))
-    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
-    monkeypatch.setenv("GIT_CONFIG_KEY_0", f"url.file://{base}/.insteadOf")
-    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "https://github.com/")
-    monkeypatch.setenv("GIT_AUTHOR_NAME", "t")
-    monkeypatch.setenv("GIT_AUTHOR_EMAIL", "t@example.com")
-    monkeypatch.setenv("GIT_COMMITTER_NAME", "t")
-    monkeypatch.setenv("GIT_COMMITTER_EMAIL", "t@example.com")
-    return {"checkpoint": checkpoint, "later": later, "main": main}
 
 
 def test_ac_001_4_resume_builds_on_exactly_the_resume_commit(  # AC-001.4
@@ -102,6 +70,38 @@ def test_ac_001_4_build_sees_no_run_store_and_only_control_is_called(  # AC-001.
     names = json.loads(fake.outcomes[0].content)["env_names"]
     assert not [n for n in names if "RUN_STORE" in n.upper()]
     assert {r.url.host for r in fake.requests} == {"castline-control"}
+
+
+STDIN_BUILD = """
+import json, sys
+raw = sys.stdin.read()
+open(sys.argv[1], "a").write("run\\n")
+open(sys.argv[2], "w").write(raw)
+print(json.dumps({"schema": 1, "outcome": "done",
+                  "admission_value": json.loads(raw)["admission_value"]}))
+"""
+
+
+def test_ac_001_4_resume_claim_reaches_the_build_unchanged_and_runs_once(  # AC-001.4
+    harness: Any, remote: dict[str, str], claim_factory: Any
+) -> None:
+    """The checkpoint (which steps are done) travels in the claim and the branch; the worker
+    passes both on untouched and starts the build command exactly once. Skipping finished
+    steps is the build command's job."""
+    import json
+
+    marker, stdin_copy = harness.tmp / "runs", harness.tmp / "stdin"
+    argv = harness.script("stdin_build", STDIN_BUILD) + [str(marker), str(stdin_copy)]
+    claim = claim_factory(
+        harness.clock.now(), resume=True, resume_commit=remote["checkpoint"], branch="unit/12"
+    )
+    fake = harness.control(claim)
+    assert harness.run(harness.worker(fake, argv)) == 0
+    assert stdin_copy.read_bytes() == fake.claim_raw
+    passed = json.loads(stdin_copy.read_bytes())
+    assert passed["resume"] is True
+    assert passed["resume_commit"] == remote["checkpoint"]
+    assert marker.read_text().splitlines() == ["run"]
 
 
 def test_ac_001_4_resume_without_commit_is_not_built(  # AC-001.4
@@ -141,7 +141,7 @@ def test_ac_001_4_workspace_checkout_resume_asserts_head(  # AC-001.4
     assert (Path(cwd) / "file.txt").read_text() == "checkpoint\n"
 
 
-def test_ac_001_4_fresh_claim_without_remote_branch_starts_on_default_branch(  # AC-001.4
+def test_design_fresh_claim_without_remote_branch_starts_on_default_branch(
     harness: Any, remote: dict[str, str], claim_factory: Any
 ) -> None:
     from castline_worker.models import Claim
@@ -153,7 +153,7 @@ def test_ac_001_4_fresh_claim_without_remote_branch_starts_on_default_branch(  #
     assert _git(Path(cwd), "rev-parse", "HEAD") == remote["main"]
 
 
-def test_ac_001_4_fresh_claim_with_remote_branch_checks_it_out(  # AC-001.4
+def test_design_fresh_claim_with_remote_branch_checks_it_out(
     harness: Any, remote: dict[str, str], claim_factory: Any
 ) -> None:
     from castline_worker.models import Claim

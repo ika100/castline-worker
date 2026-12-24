@@ -233,3 +233,34 @@ shutdown): `$CASTLINE_WORKTREE_DIR` (default `/tmp/castline/worktree`) and
   (a script printing a fixed outcome, or sleeping) replaces `BUILD_ARGV`; `exit` records the code
   instead of ending pytest; `sleep` and `clock` make the 15 s / 30 s / 10 min cadences instant.
 - `isolation.violations(...)` and the `Dockerfile` text are testable without a cluster.
+
+### Test seams (names used by the acceptance tests)
+
+The acceptance tests under `tests/acceptance/` rely on these names; the coder keeps them.
+
+- `control.ControlClient.claim() -> Claimed | NoClaim`; `Claimed.raw: bytes` (the 200 body unchanged),
+  `Claimed.claim: Claim`; `NoClaim.reason: str` (the `X-Castline-Reason` header).
+- `ControlClient.mint_token(claim) -> ItemToken`; `report_outcome(claim, raw: bytes) -> str`;
+  `post_checks(report: ChecksReport) -> None` (any non-204 raises `ControlUnavailable`).
+- Exceptions in `control`: `ControlUnavailable`, `WorkerAuthRefused` (401), `ClaimNotHeld` (403),
+  `WorkerBug` (422, 409 `outcome_refused`).
+- `models.Claim` (`Claim.model_validate(dict)`, `.issue_ok() -> bool`, `admission_value` a `SecretStr`
+  that stays out of `repr` and `model_dump()`), `models.ItemToken(token, expires_at, repos, permissions)`
+  with `.token` and `.permissions`, `models.Check(name, status, fix)`,
+  `models.ChecksReport(sdlc_foundry_version, checks, claude_credential_expires_at)`,
+  `models.check_outcome_rules(raw: bytes, claim) -> list[str]` (empty when valid).
+- `checks.run_checks(settings, transport=None) -> ChecksReport` with check names `claude_credential`,
+  `proxy_anthropic`, `proxy_github`.
+- `foundry.run_build(...)` returns `foundry.Finished` (`.outcome_raw`), `foundry.LeaseGuardFired` or
+  `foundry.NoOutcome`; `foundry.BUILD_ARGV` is a non-empty tuple of strings.
+- `worker.Worker(settings=, control=, workspace=, clock=, sleep=, exit=, build_argv=).run()`; it calls
+  `exit(code)` and returns when `exit` returns; the tests' `exit` raises, so nothing may follow it.
+- `workspace.Workspace(worktree, runtime)` with `wipe()`, `write_token(token)`,
+  `checkout(claim) -> Path`, `build_env(settings) -> dict`; token files `gh-token` and `gh/hosts.yml`
+  in the runtime dir; `GIT_CONFIG_GLOBAL` points to a file in the runtime dir.
+- `config.Settings()` reads the environment names of "Configuration" (no constructor arguments).
+- `main.app`: `/ready` is 503 `{"status": "waiting for control"}` until the first claim answer when
+  the lifespan runs (`with TestClient(app)`).
+- The sleeps the tests look for: 15 s after a 204, 15/30/60/60 s backoff after "control unavailable",
+  30 s between outcome retries, 600 s between checks reports, all through the injected `sleep`.
+- Files: `sdlc-foundry.version` and `docker/install-sdlc-foundry.sh` at the repo root.

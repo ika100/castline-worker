@@ -149,14 +149,16 @@ def test_ac_001_5_secrets_never_logged(  # AC-001.5
 
 
 def test_ac_001_5_issue_text_comes_from_the_claim(  # AC-001.5
-    harness: Any,
+    harness: Any, dns_log: list[str]
 ) -> None:
     argv = harness.script("leak_build", LEAK_BUILD) + [str(harness.worktree), str(harness.runtime)]
     fake = harness.control()
     assert harness.run(harness.worker(fake, argv)) == 0
     outcome = json.loads(fake.outcomes[0].content)
     assert outcome["stdin_issue"] == fake.claim_doc["issue"]
-    # the worker never calls GitHub (or anything but control) for the live issue
+    # the worker never calls GitHub (API or web) for the live issue: it resolves no GitHub name,
+    # and everything else it asks control for goes through control's one base URL
+    assert not [name for name in dns_log if "github" in name.lower()]
     assert {r.url.host for r in fake.requests} == {"castline-control"}
 
 

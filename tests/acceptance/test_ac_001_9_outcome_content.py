@@ -48,11 +48,27 @@ def test_ac_001_9_outcome_is_reported_with_usage_and_run_record(  # AC-001.9
     assert b'"schema":1,"outcome"' in request.content
 
 
+ENV_BUILD = """
+import json, os, sys
+claim = json.load(sys.stdin)
+print(json.dumps({"schema": 1, "outcome": "done", "admission_value": claim["admission_value"],
+                  "env_names": sorted(os.environ)}))
+"""
+
+
 def test_ac_001_9_worker_sends_no_notification(  # AC-001.9
-    harness: Any, outcome_build: list[str]
+    harness: Any, dns_log: list[str]
 ) -> None:
+    import re
+
     fake = harness.control()
-    assert harness.run(harness.worker(fake, outcome_build)) == 0
+    assert harness.run(harness.worker(fake, harness.script("env_build", ENV_BUILD))) == 0
+    # no notification channel is configured in the build's environment
+    names = json.loads(fake.outcomes[0].content)["env_names"]
+    channel = re.compile(r"NOTIF|WEBHOOK|SLACK|SMTP|MAIL|PAGERDUTY|TELEGRAM", re.I)
+    assert not [n for n in names if channel.search(n)]
+    # the only names this process resolves belong to the proxy, never to a notification service
+    assert set(dns_log) <= {"127.0.0.1", "localhost"}
     paths = {r.url.path for r in fake.requests}
     assert paths <= {
         "/v1/slots/claim",

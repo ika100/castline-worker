@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import socketserver
 import threading
@@ -77,10 +78,56 @@ def test_ac_001_7_pod_checks_reach_hosts_only_through_the_proxy(  # AC-001.7
         assert fix and "\n" not in fix and len(fix) <= 200
 
 
-def test_ac_001_7_worker_traffic_is_control_and_proxy_only(  # AC-001.7
-    harness: Any, outcome_build: list[str]
+FETCH_BUILD = """
+import json, sys, urllib.request
+claim = json.load(sys.stdin)
+try:  # urllib honours HTTPS_PROXY from the environment: the CONNECT must reach the proxy
+    urllib.request.urlopen("https://registry.npmjs.org/", timeout=5)
+except Exception:
+    pass
+print(json.dumps({"schema": 1, "outcome": "done", "admission_value": claim["admission_value"]}))
+"""
+
+GIT_WRAPPER = """#!{python}
+import json, os, sys
+env = {{k: os.environ.get(k) for k in ("HTTPS_PROXY", "https_proxy", "ALL_PROXY", "NO_PROXY")}}
+with open({log!r}, "a") as fh:
+    fh.write(json.dumps({{"argv": sys.argv[1:], "env": env}}) + "\\n")
+path = [p for p in os.environ["PATH"].split(os.pathsep) if p != {bindir!r}]
+real = next(
+    os.path.join(p, "git") for p in path if os.access(os.path.join(p, "git"), os.X_OK)
+)
+os.execv(real, [real, *sys.argv[1:]])
+"""
+
+
+def test_ac_001_7_build_and_git_calls_go_through_the_proxy(  # AC-001.7
+    harness: Any, monkeypatch: Any
 ) -> None:
-    fake = harness.control()
-    assert harness.run(harness.worker(fake, outcome_build)) == 0
-    assert {r.url.host for r in fake.requests} == {"castline-control"}
-    assert not [r for r in fake.requests if "castline.dev" in str(r.url)]
+    import json
+    import sys
+
+    bindir = harness.tmp / "bin"
+    bindir.mkdir()
+    log = harness.tmp / "git-calls.jsonl"
+    wrapper = bindir / "git"
+    wrapper.write_text(GIT_WRAPPER.format(python=sys.executable, log=str(log), bindir=str(bindir)))
+    wrapper.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
+
+    argv = harness.script("fetch_build", FETCH_BUILD)
+    with _RecordingProxy() as proxy:
+        monkeypatch.setenv("HTTPS_PROXY", proxy.url)
+        fake = harness.control()
+        assert harness.run(harness.worker(fake, argv)) == 0
+        seen = proxy.seen
+
+    # the build subprocess reached a package registry only through the proxy
+    assert any("registry.npmjs.org:443" in line for line in seen)
+    # every git call of the worker carried the proxy and no direct route
+    calls = [json.loads(line) for line in log.read_text().splitlines()]
+    assert calls, "the worker ran git for the checkout"
+    for call in calls:
+        proxy_values = {call["env"]["HTTPS_PROXY"], call["env"]["https_proxy"]}
+        assert proxy.url in proxy_values or any(proxy.url in a for a in call["argv"])
+        assert "github.com" not in (call["env"]["NO_PROXY"] or "")

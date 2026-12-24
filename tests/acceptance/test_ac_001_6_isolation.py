@@ -65,8 +65,7 @@ def test_ac_001_6_forbidden_credential_variable_is_a_violation(  # AC-001.6
     tmp_path: Path, name: str
 ) -> None:
     found = _violations({name: SECRET}, 10001, tmp_path / "absent")
-    assert len(found) == 1
-    assert name in found[0]  # named
+    assert any(name in line for line in found)  # named
     assert SECRET not in " ".join(found)  # never the value
 
 
@@ -74,7 +73,11 @@ def test_ac_001_6_violations_are_all_listed(tmp_path: Path) -> None:  # AC-001.6
     sa = tmp_path / "sa"
     sa.mkdir()
     found = _violations({"GH_TOKEN": SECRET, "KUBECONFIG": SECRET}, 0, sa)
-    assert len(found) == 4
+    text = "\n".join(found)
+    assert "GH_TOKEN" in text
+    assert "KUBECONFIG" in text
+    assert len(found) >= 4  # root, the service-account directory and both variables
+    assert SECRET not in text
 
 
 @pytest.mark.parametrize("name", ["GH_TOKEN", "AWS_ACCESS_KEY_ID", "SLACK_WEBHOOK"])

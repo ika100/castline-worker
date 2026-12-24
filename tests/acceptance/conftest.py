@@ -275,9 +275,70 @@ class Harness:
         return self.exit_codes[0] if self.exit_codes else None
 
 
+def _git(cwd: Path, *args: str) -> str:
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@example.com",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@example.com",
+    }
+    out = subprocess.run(
+        ["git", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True
+    )
+    return out.stdout.strip()
+
+
 @pytest.fixture()
-def harness(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Harness:
+def remote(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    """A bare repo standing in for github.com/owner/repo, reached through url.insteadOf."""
+    work = tmp_path / "seed"
+    work.mkdir()
+    _git(work, "init", "-q", "-b", "main")
+    (work / "file.txt").write_text("main\n")
+    _git(work, "add", ".")
+    _git(work, "commit", "-q", "-m", "main")
+    _git(work, "checkout", "-q", "-b", "unit/12")
+    (work / "file.txt").write_text("checkpoint\n")
+    _git(work, "commit", "-q", "-am", "checkpoint")
+    checkpoint = _git(work, "rev-parse", "HEAD")
+    (work / "file.txt").write_text("later\n")
+    _git(work, "commit", "-q", "-am", "later")
+    later = _git(work, "rev-parse", "HEAD")
+    main = _git(work, "rev-parse", "main")
+    base = tmp_path / "remote"
+    (base / "owner").mkdir(parents=True)
+    _git(tmp_path, "clone", "-q", "--bare", str(work), str(base / "owner" / "repo.git"))
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", f"url.file://{base}/.insteadOf")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "https://github.com/")
+    monkeypatch.setenv("GIT_AUTHOR_NAME", "t")
+    monkeypatch.setenv("GIT_AUTHOR_EMAIL", "t@example.com")
+    monkeypatch.setenv("GIT_COMMITTER_NAME", "t")
+    monkeypatch.setenv("GIT_COMMITTER_EMAIL", "t@example.com")
+    return {"checkpoint": checkpoint, "later": later, "main": main}
+
+
+@pytest.fixture()
+def harness(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, remote: dict[str, str]) -> Harness:
+    """Every full-life test gets the local remote, so checkout works without GitHub."""
     return Harness(tmp_path, monkeypatch)
+
+
+@pytest.fixture()
+def dns_log(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Every host name this process resolves (the worker's own network use, not subprocesses)."""
+    import socket
+
+    names: list[str] = []
+    real = socket.getaddrinfo
+
+    def recording(host: Any, *args: Any, **kwargs: Any) -> Any:
+        names.append(str(host))
+        return real(host, *args, **kwargs)
+
+    monkeypatch.setattr(socket, "getaddrinfo", recording)
+    return names
 
 
 # A fake build command: reads the claim on stdin, prints a fixed outcome JSON on stdout.
