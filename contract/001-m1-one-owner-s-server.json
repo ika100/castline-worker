@@ -1,0 +1,143 @@
+{
+  "commit": "6fa5f87c648828a248b8c04c92865f68ab1da415",
+  "errors": {
+    "body": {
+      "field": "loc",
+      "list": "detail",
+      "message": "msg",
+      "rule": "type"
+    },
+    "status": 422,
+    "unlisted": {
+      "message": "control answered unexpectedly; retrying"
+    }
+  },
+  "gitops_app": "ika100/castline-gitops",
+  "plan_id": "001-m1-one-owner-s-server",
+  "repo": "castline-worker",
+  "rules": [
+    {
+      "code": "string_too_long",
+      "consumers": [
+        "castline-worker"
+      ],
+      "endpoint": "POST /v1/workers/{worker_id}/checks",
+      "field": "checks[].fix",
+      "id": "checks-fix-max",
+      "kind": "max_length",
+      "provider": "castline-control",
+      "role": "consumer",
+      "status": 422,
+      "value": 200
+    },
+    {
+      "code": "literal_error",
+      "consumers": [
+        "castline-worker"
+      ],
+      "endpoint": "POST /v1/workers/{worker_id}/checks",
+      "field": "checks[].status",
+      "id": "checks-status",
+      "kind": "allowed",
+      "provider": "castline-control",
+      "role": "consumer",
+      "status": 422,
+      "value": [
+        "ok",
+        "fail"
+      ]
+    },
+    {
+      "code": "missing",
+      "consumers": [
+        "castline-worker"
+      ],
+      "endpoint": "POST /v1/workers/{worker_id}/checks",
+      "field": "sdlc_foundry_version",
+      "id": "checks-version-required",
+      "kind": "required",
+      "provider": "castline-control",
+      "role": "consumer",
+      "status": 422,
+      "value": true
+    },
+    {
+      "code": "string_too_long",
+      "consumers": [
+        "castline-worker"
+      ],
+      "endpoint": "POST /v1/slots/claim",
+      "field": "worker_id",
+      "id": "claim-worker-id-max",
+      "kind": "max_length",
+      "provider": "castline-control",
+      "role": "consumer",
+      "status": 422,
+      "value": 253
+    },
+    {
+      "code": "missing",
+      "consumers": [
+        "castline-worker"
+      ],
+      "endpoint": "POST /v1/slots/claim",
+      "field": "worker_id",
+      "id": "claim-worker-id-required",
+      "kind": "required",
+      "provider": "castline-control",
+      "role": "consumer",
+      "status": 422,
+      "value": true
+    },
+    {
+      "code": "string_too_long",
+      "consumers": [
+        "castline-worker"
+      ],
+      "endpoint": "POST /v1/claims/{claim_id}/outcome",
+      "field": "admission_value",
+      "id": "outcome-admission-value-max",
+      "kind": "max_length",
+      "provider": "castline-control",
+      "role": "consumer",
+      "status": 422,
+      "value": 4096
+    },
+    {
+      "code": "literal_error",
+      "consumers": [
+        "castline-worker"
+      ],
+      "endpoint": "POST /v1/claims/{claim_id}/outcome",
+      "field": "schema",
+      "id": "outcome-schema",
+      "kind": "allowed",
+      "provider": "castline-control",
+      "role": "consumer",
+      "status": 422,
+      "value": [
+        1
+      ]
+    },
+    {
+      "code": "literal_error",
+      "consumers": [
+        "castline-worker"
+      ],
+      "endpoint": "POST /v1/claims/{claim_id}/outcome",
+      "field": "outcome",
+      "id": "outcome-values",
+      "kind": "allowed",
+      "provider": "castline-control",
+      "role": "consumer",
+      "status": 422,
+      "value": [
+        "ready-to-land",
+        "done",
+        "escalated",
+        "unfinished",
+        "usage-limit"
+      ]
+    }
+  ]
+}
