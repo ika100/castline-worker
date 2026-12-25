@@ -1,7 +1,8 @@
 """Run the pinned sdlc-foundry build command for one claim, under a lease guard.
 
-The claim goes to the build command on stdin, its outcome comes back as one JSON object on stdout
-and its log lines on stderr. Nothing is written to disk here.
+The claim goes to the build command on stdin and its log lines come back on stderr. The outcome is
+one JSON object: with `outcome_dir` the build writes it to a file under that directory (removed
+afterwards) and stdout is ignored; without it the outcome is read from stdout.
 """
 
 from __future__ import annotations
@@ -9,8 +10,10 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import shutil
 import signal
 import subprocess  # nosec B404 - fixed argv, no shell
+import tempfile
 import threading
 from collections import deque
 from collections.abc import Mapping, Sequence
@@ -25,17 +28,15 @@ from castline_worker.clock import Clock
 from castline_worker.models import Claim
 
 # The remote-slot build command of the pinned release (sdlc-foundry spec 265). The release's
-# `cplat dispatch build-claim <claim file> --out <outcome file>` takes files, so stdin and
-# stdout are named through the device files. HUMAN STEP: confirm against the pinned release
-# that stdout carries only the outcome document (the release also prints an `outcome: <path>`
-# line).
+# `cplat dispatch build-claim <claim file> --out <outcome file>` takes files: the claim is named
+# through /dev/stdin, and run_build appends `--out <file>` with a file in its own directory under
+# the runtime dir (the release renames a temp file into the --out directory, which /dev does not
+# allow) and reads the outcome from it; the `outcome: <path>` line on stdout is ignored.
 BUILD_ARGV: tuple[str, ...] = (
     "cplat",
     "dispatch",
     "build-claim",
     "/dev/stdin",
-    "--out",
-    "/dev/stdout",
 )
 
 GRACE_SECONDS = 20.0
@@ -118,12 +119,52 @@ def run_build(
     *,
     poll_interval: float = POLL_SECONDS,
     grace: float = GRACE_SECONDS,
+    outcome_dir: Path | None = None,
 ) -> BuildResult:
-    """Run `argv` with the claim on stdin; end it `margin` before the lease runs out."""
+    """Run `argv` with the claim on stdin; end it `margin` before the lease runs out.
+
+    With `outcome_dir`, `--out <file>` is appended and the outcome is read from that file.
+    """
+    if outcome_dir is None:
+        return _run(
+            claim_raw, claim, env, cwd, clock, list(argv), margin, poll_interval, grace, None
+        )
+    outcome_dir.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix="outcome-", dir=outcome_dir))
+    out = work / "outcome.json"
+    try:
+        return _run(
+            claim_raw,
+            claim,
+            env,
+            cwd,
+            clock,
+            [*argv, "--out", str(out)],
+            margin,
+            poll_interval,
+            grace,
+            out,
+        )
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _run(
+    claim_raw: bytes,
+    claim: Claim,
+    env: Mapping[str, str],
+    cwd: Path,
+    clock: Clock,
+    argv: list[str],
+    margin: timedelta,
+    poll_interval: float,
+    grace: float,
+    outcome_file: Path | None,
+) -> BuildResult:
     secret = claim.admission_value.get_secret_value()
     deadline = claim.lease_expires_at - margin
     proc = subprocess.Popen(  # noqa: S603  # nosec B603 - argv is a fixed tuple, no shell
-        list(argv),
+        argv,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -170,7 +211,13 @@ def run_build(
 
     if fired:
         return LeaseGuardFired()
-    return _result(proc.returncode, b"".join(out), tail)
+    stdout = b"".join(out)
+    if outcome_file is not None:
+        try:
+            stdout = outcome_file.read_bytes()
+        except OSError:
+            stdout = b""
+    return _result(proc.returncode, stdout, tail)
 
 
 def _result(returncode: int | None, stdout: bytes, tail: deque[str]) -> BuildResult:

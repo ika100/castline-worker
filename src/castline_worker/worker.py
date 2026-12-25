@@ -86,7 +86,7 @@ class Worker:
         clock: Clock | None = None,
         sleep: Callable[[float], None] | None = None,
         exit: Callable[[int], None] = Lifecycle.exit,  # noqa: A002 - name fixed by the design
-        build_argv: Sequence[str] = BUILD_ARGV,
+        build_argv: Sequence[str] | None = None,
     ) -> None:
         self.settings = settings
         self.control = control
@@ -169,7 +169,8 @@ class Worker:
                 self.workspace.build_env(self.settings),
                 cwd,
                 _AbortClock(self.clock, self._abort),
-                argv=self._argv,
+                argv=BUILD_ARGV if self._argv is None else self._argv,
+                outcome_dir=self.workspace.runtime if self._argv is None else None,
             )
         finally:
             self._refresh_stop.set()

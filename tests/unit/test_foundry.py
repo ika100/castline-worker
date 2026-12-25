@@ -240,3 +240,24 @@ def test_the_build_runs_in_its_own_process_group(tmp_path: Path) -> None:
     assert isinstance(result, foundry.Finished)
     doc = json.loads(result.outcome_raw)
     assert doc["pgid"] == doc["pid"] != os.getpgid(0)
+
+
+def test_outcome_dir_passes_out_file_and_reads_it_ignoring_stdout(tmp_path: Path) -> None:
+    argv = script(
+        tmp_path,
+        "import sys\n"
+        "out = sys.argv[sys.argv.index('--out') + 1]\n"
+        'open(out, \'w\').write(\'{"schema": 1, "from": "file"}\')\n'
+        "print('outcome: ' + out)\n",
+    )
+    runtime = tmp_path / "runtime"
+    result = run(tmp_path, argv, outcome_dir=runtime)
+    assert isinstance(result, foundry.Finished)
+    assert result.outcome_raw == b'{"schema": 1, "from": "file"}'
+    assert list(runtime.iterdir()) == []
+
+
+def test_outcome_dir_without_a_written_file_is_no_outcome(tmp_path: Path) -> None:
+    argv = script(tmp_path, "print('{\"schema\": 1}')\n")
+    result = run(tmp_path, argv, outcome_dir=tmp_path / "runtime")
+    assert isinstance(result, foundry.NoOutcome)
