@@ -1,4 +1,4 @@
-"""AC-001.10: violations stop the worker, the worktree is wiped before it claims and before it exits."""
+"""AC-001.10: violations stop the worker; the worktree is wiped before claim and exit."""
 
 from __future__ import annotations
 
