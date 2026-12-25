@@ -14,6 +14,12 @@ COPY README.md ./
 RUN --mount=type=secret,id=netrc,target=/root/.netrc,required=false uv sync --locked --no-dev
 
 
+FROM node:22-bookworm-slim AS claude-cli
+# Node LTS and the pinned Claude Code CLI; the runtime stage copies the result.
+ARG CLAUDE_CODE_VERSION=2.1.0
+RUN npm install -g --prefix /opt/claude "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" && npm cache clean --force
+
+
 FROM python:3.12-slim AS runtime
 # Links the GHCR package to this repository, so CI's GITHUB_TOKEN can push to it (no manual "Manage Actions access" step).
 LABEL org.opencontainers.image.source="https://github.com/ika100/castline-worker" \
@@ -21,7 +27,9 @@ LABEL org.opencontainers.image.source="https://github.com/ika100/castline-worker
 
 # Debian security updates published after the base image was built (e.g. apt 2.6.1 → 2.6.2, CVE-2026-109518): the release
 # image scan blocks fixable HIGH/CRITICAL findings, and a rebuild of the same base tag would not pick them up.
-RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 
 # Fixed numeric IDs: Kubernetes cannot verify runAsNonRoot for a named user.
 RUN groupadd -r -g 10001 app && useradd -r -u 10001 -g app -d /app -s /usr/sbin/nologin app
@@ -31,9 +39,20 @@ WORKDIR /app
 COPY --from=builder --chown=app:app /app/.venv /app/.venv
 COPY --from=builder --chown=app:app /app/src /app/src
 
+COPY --from=claude-cli /usr/local/bin/node /usr/local/bin/node
+COPY --from=claude-cli /opt/claude /opt/claude
+RUN ln -s /opt/claude/bin/claude /usr/local/bin/claude
+
+# The release of sdlc-foundry lives in one file: installed here, read at runtime for the checks report.
+COPY sdlc-foundry.version /app/sdlc-foundry.version
+COPY docker/install-sdlc-foundry.sh /usr/local/bin/install-sdlc-foundry.sh
+RUN bash /usr/local/bin/install-sdlc-foundry.sh /app/sdlc-foundry.version \
+    && chown -R 10001:10001 /app/.claude /app/sdlc-foundry
+
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
     PORT=8080
 
 USER 10001:10001
