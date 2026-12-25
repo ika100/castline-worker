@@ -20,7 +20,7 @@ the system contract of plan `001-m1-one-owner-s-server` and provides no API of i
   strangers, so it never sees `CASTLINE_WORKER_AUTH`, the admission value as an env var, or any
   variable not on the list below. The claim (with its admission value) goes to the build command on
   **stdin**; the outcome comes back as the single JSON document on **stdout** (spec 263 `--json`
-  style, logs on stderr). Neither is written to disk by the worker (AC-001.5, AC-001.6).
+  style, logs on stderr). Neither is written to disk by the worker (AC-001.5, AC-001.10).
 - **Token refresh through files the tools re-read.** A running process cannot get a new env var, so
   the item token lives in `$CASTLINE_RUNTIME_DIR/gh/hosts.yml` (read by every `gh` call through
   `GH_CONFIG_DIR`) and `$CASTLINE_RUNTIME_DIR/gh-token` (read by a git credential helper set in
@@ -31,8 +31,14 @@ the system contract of plan `001-m1-one-owner-s-server` and provides no API of i
   at least once per second; tests advance a fake clock instead of waiting (AC-001.2).
 - **Startup isolation guard.** Before anything else the worker checks uid != 0, no service-account
   token directory, and no forbidden credential variable; any violation is logged by name (never value)
-  and the process exits 1. This gives each defence of AC-001.6 a process-level test that fails when
-  the defence is removed; the pod-level adversarial tests stay in castline-gitops.
+  and the process exits 1 before any call to control. This gives each property of the AC-001.6 guard a
+  process-level test that fails when the defence is removed (AC-001.10); the pod-level adversarial
+  tests stay in castline-gitops. The image-level part of AC-001.6 (final `USER 10001`, no baked
+  credentials) is checked on the Dockerfile text.
+- **Wipe before claim and before every exit.** The worker wipes worktree and runtime dir after the
+  isolation guard and before its first claim, and again on every exit path after that (success and
+  each failure), through one `try/finally` around the life; SIGTERM wipes through lifespan shutdown
+  (AC-001.10).
 - **Consumer-side validation of the contract rules.** The worker validates its own checks body and
   the outcome document against the contract's consumer rules before sending; a violation is a worker
   bug (log, exit 1), like a 422 from control. The outcome is sent byte-for-byte as the build command
@@ -56,12 +62,12 @@ the system contract of plan `001-m1-one-owner-s-server` and provides no API of i
 | `config.py` | `Settings` (pydantic-settings) from env | new |
 | `clock.py` | `Clock` protocol, `SystemClock` | new |
 | `models.py` | `Claim`, `IssueText`, `ItemToken`, `Check`, `ChecksReport`, `OutcomeRules` | new |
-| `isolation.py` | startup guard: uid, SA token, forbidden env | new |
+| `isolation.py` | startup guard: uid, SA token, forbidden env (AC-001.10) | new |
 | `control.py` | `ControlClient`: the four worker calls, status mapping, timeouts | new |
 | `workspace.py` | wipe, checkout (fresh / resume), token files, build env | new |
 | `foundry.py` | run the build command, lease guard, parse outcome | new |
 | `checks.py` | pod-local checks through the proxy, credential expiry | new |
-| `worker.py` | `Worker` life: claim loop, token refresher, checks loop, report, exit | new |
+| `worker.py` | `Worker` life: guard, wipe, claim loop, token refresher, checks loop, report, wipe, exit | new |
 | `main.py` | lifespan starts the worker thread; `/ready` reflects first claim answer | changed |
 
 ## Contract
@@ -77,9 +83,9 @@ Every call: `Authorization: Bearer <CASTLINE_WORKER_AUTH>`; claim calls (token, 
 |---|---|---|
 | `POST /v1/slots/claim {worker_id}` | 200 claim | set ready; build it |
 | | 204 (`X-Castline-Reason`) | set ready; log reason; sleep 15 s; claim again; no build |
-| | 401 `worker_auth` | log, exit 1 (config error) |
+| | 401 `worker_auth` | log, wipe, exit 1 (config error) |
 | | 5xx, other 4xx, connect/timeout error | "control unavailable": back off 15, 30, 60, 60 … s |
-| | 422 | worker bug: log body, exit 1 |
+| | 422 | worker bug: log body, wipe, exit 1 |
 | `POST /v1/claims/{id}/token {worker_id}` | 201 | write token files |
 | | 403 `claim_not_held`, 401 | end build (as the lease guard does), wipe, exit 1 |
 | | unavailable | retry every 30 s; the build goes on |
@@ -170,7 +176,7 @@ def run_build(claim_raw: bytes, claim: Claim, env: Mapping[str, str], cwd: Path,
 The build runs in its own process group (`start_new_session=True`). Lease guard: SIGTERM to the
 group, 20 s grace, SIGKILL. `stdout` is read whole into memory; it must parse as one JSON object.
 
-Build environment (allowlist, nothing else): `PATH`, `LANG`, `HOME=$CASTLINE_RUNTIME_DIR/home`,
+Build environment (allowlist, nothing else; AC-001.10): `PATH`, `LANG`, `HOME=$CASTLINE_RUNTIME_DIR/home`,
 `HTTPS_PROXY`, `HTTP_PROXY` (= `HTTPS_PROXY`), `NO_PROXY`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`,
 the one Claude credential variable of the auth mode, `GH_CONFIG_DIR`, `GIT_CONFIG_GLOBAL`,
 `GIT_TERMINAL_PROMPT=0`.
@@ -180,7 +186,7 @@ the one Claude credential variable of the auth mode, `GH_CONFIG_DIR`, `GIT_CONFI
 ```python
 class Workspace:
     def __init__(self, worktree: Path, runtime: Path): ...
-    def wipe(self) -> None                  # remove all contents of both; idempotent
+    def wipe(self) -> None                  # remove all contents of both; idempotent; never follows a symlink out
     def write_token(self, token: ItemToken) -> None
     def checkout(self, claim: Claim) -> Path
     def build_env(self, settings: Settings) -> dict[str, str]
@@ -202,13 +208,14 @@ def violations(env: Mapping[str, str], uid: int, sa_token_dir: Path) -> list[str
 Violations: `uid == 0`; `sa_token_dir` exists (default `/var/run/secrets/kubernetes.io/serviceaccount`);
 any env name in `KUBECONFIG`, `GH_TOKEN`, `GITHUB_TOKEN`, `GITHUB_APP_PRIVATE_KEY`,
 `CASTLINE_GITHUB_APP_KEY`, or matching `*RUN_STORE*`, `*NOTIFY*`, `*NOTIFICATION*`, `*WEBHOOK*`,
-`SLACK_*`, `SMTP_*`, `AWS_*`, `KUBE_TOKEN`. Each violation is a one-line name, never a value.
+`SLACK_*`, `SMTP_*`, `AWS_*`, `KUBE_TOKEN`. Each violation is a one-line name, never a value; every
+violation is listed in one call (AC-001.10).
 
 ## Data
 
 No persistent data. In memory: raw claim, admission value, current item token, raw outcome.
 On disk (wiped before the first claim and before every exit, including SIGTERM via lifespan
-shutdown): `$CASTLINE_WORKTREE_DIR` (default `/tmp/castline/worktree`) and
+shutdown; AC-001.10): `$CASTLINE_WORKTREE_DIR` (default `/tmp/castline/worktree`) and
 `$CASTLINE_RUNTIME_DIR` (default `/tmp/castline/runtime`: token files, gitconfig, build `HOME`).
 
 ## Configuration (docs/env-vars.md)
@@ -254,7 +261,8 @@ The acceptance tests under `tests/acceptance/` rely on these names; the coder ke
 - `foundry.run_build(...)` returns `foundry.Finished` (`.outcome_raw`), `foundry.LeaseGuardFired` or
   `foundry.NoOutcome`; `foundry.BUILD_ARGV` is a non-empty tuple of strings.
 - `worker.Worker(settings=, control=, workspace=, clock=, sleep=, exit=, build_argv=).run()`; it calls
-  `exit(code)` and returns when `exit` returns; the tests' `exit` raises, so nothing may follow it.
+  `exit(code)` and returns when `exit` returns; the tests' `exit` raises, so nothing may follow it
+  (the wipe therefore runs before `exit`, not after).
 - `workspace.Workspace(worktree, runtime)` with `wipe()`, `write_token(token)`,
   `checkout(claim) -> Path`, `build_env(settings) -> dict`; token files `gh-token` and `gh/hosts.yml`
   in the runtime dir; `GIT_CONFIG_GLOBAL` points to a file in the runtime dir.
