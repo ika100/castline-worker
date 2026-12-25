@@ -1,0 +1,230 @@
+"""The worker's disk and the build's environment: wipe, checkout, token files, build env."""
+
+from __future__ import annotations
+
+import os
+import shlex
+import stat
+import subprocess  # noqa: S404
+from collections.abc import Callable
+from pathlib import Path
+
+from castline_worker.config import Settings
+from castline_worker.models import Claim, ItemToken
+
+DEFAULT_CLONE_URL = "https://github.com/{repo}.git"
+_GIT_TIMEOUT_S = 600
+# Variables git must never see: the worker's own bearer and any token that could outrank the files.
+_GIT_DROP = frozenset({"CASTLINE_WORKER_AUTH", "GH_TOKEN", "GITHUB_TOKEN"})
+
+
+class CheckoutError(RuntimeError):
+    """The checkout could not be made; the unit is not built."""
+
+
+class CheckoutMismatch(CheckoutError):  # noqa: N818 (name fixed by the plan)
+    """A resume claim's commit is not what the branch checkout produced."""
+
+
+def _remove_tree_contents(directory: Path) -> None:
+    """Delete everything below `directory`; symlinks are unlinked, never followed."""
+    with os.scandir(directory) as it:
+        entries = list(it)
+    for entry in entries:
+        path = Path(entry.path)
+        if entry.is_symlink() or not entry.is_dir(follow_symlinks=False):
+            try:
+                path.unlink()
+            except PermissionError:
+                directory.chmod(stat.S_IRWXU)
+                path.unlink()
+            continue
+        path.chmod(stat.S_IRWXU)
+        _remove_tree_contents(path)
+        path.rmdir()
+
+
+class Workspace:
+    """Worktree and runtime directories of one worker, plus the git and build seams."""
+
+    def __init__(
+        self,
+        worktree: Path,
+        runtime: Path,
+        clone_url: str | Callable[[str], str] = DEFAULT_CLONE_URL,
+    ) -> None:
+        self.worktree = Path(worktree)
+        self.runtime = Path(runtime)
+        self._clone_url = clone_url
+
+    # -- paths -------------------------------------------------------------------------------
+    @property
+    def gh_dir(self) -> Path:
+        return self.runtime / "gh"
+
+    @property
+    def token_file(self) -> Path:
+        return self.runtime / "gh-token"
+
+    @property
+    def gitconfig(self) -> Path:
+        return self.runtime / "gitconfig"
+
+    @property
+    def home(self) -> Path:
+        return self.runtime / "home"
+
+    # -- wipe --------------------------------------------------------------------------------
+    def wipe(self) -> None:
+        """Empty both directories; idempotent, survives missing dirs, never follows a symlink."""
+        for root in (self.worktree, self.runtime):
+            if root.is_symlink():
+                root.unlink()
+            elif root.is_dir():
+                _remove_tree_contents(root)
+                continue
+            elif root.exists():
+                root.unlink()
+            root.mkdir(parents=True, exist_ok=True)
+
+    # -- token files -------------------------------------------------------------------------
+    @staticmethod
+    def _write_private(path: Path, text: str) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        tmp = path.with_name(f".{path.name}.tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            with os.fdopen(fd, "w") as fh:
+                fh.write(text)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+        tmp.chmod(0o600)
+        tmp.replace(path)
+
+    def _write_gitconfig(self) -> None:
+        helper = (
+            '!f() { test "$1" = get || exit 0; echo username=x-access-token; '
+            f'echo "password=$(cat {shlex.quote(str(self.token_file))} 2>/dev/null)"; }}; f'
+        )
+        text = (
+            "[credential]\n\thelper = "
+            + '"'
+            + helper.replace("\\", "\\\\").replace('"', '\\"')
+            + '"\n'
+        )
+        self._write_private(self.gitconfig, text)
+
+    def write_token(self, token: ItemToken) -> None:
+        """Replace gh/hosts.yml and gh-token atomically (0600); tools re-read them per call."""
+        value = token.token
+        self._write_private(self.token_file, value + "\n")
+        hosts = f"github.com:\n  oauth_token: {value}\n  git_protocol: https\n"
+        self._write_private(self.gh_dir / "hosts.yml", hosts)
+        self._write_gitconfig()
+
+    # -- checkout ----------------------------------------------------------------------------
+    def _git_env(self) -> dict[str, str]:
+        env = {k: v for k, v in os.environ.items() if k not in _GIT_DROP}
+        proxy = env.get("HTTPS_PROXY") or env.get("https_proxy")
+        if proxy:
+            for name in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"):
+                env[name] = proxy
+        env["GIT_CONFIG_GLOBAL"] = str(self.gitconfig)
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        env["HOME"] = str(self.home)
+        return env
+
+    def _git(self, *args: str, cwd: Path) -> str:
+        try:
+            done = subprocess.run(  # noqa: S603
+                ["git", *args],  # noqa: S607
+                cwd=cwd,
+                env=self._git_env(),
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=_GIT_TIMEOUT_S,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise CheckoutError(f"git {args[0]} failed: {type(exc).__name__}") from exc
+        if done.returncode != 0:
+            tail = done.stderr.strip().splitlines()[-1:] or [""]
+            raise CheckoutError(f"git {args[0]} exited {done.returncode}: {tail[0]}")
+        return done.stdout.strip()
+
+    def _url(self, repo: str) -> str:
+        if callable(self._clone_url):
+            return self._clone_url(repo)
+        return self._clone_url.format(repo=repo)
+
+    def checkout(self, claim: Claim) -> Path:
+        """Clone the repo into the worktree and check out the branch; return the worktree."""
+        self.worktree.mkdir(parents=True, exist_ok=True)
+        self.home.mkdir(parents=True, exist_ok=True)
+        self._write_gitconfig()
+        url = self._url(claim.repo)
+        self._git("clone", "--no-tags", url, str(self.worktree), cwd=self.worktree)
+        if claim.resume:
+            self._resume(claim)
+        else:
+            self._fresh(claim)
+        return self.worktree
+
+    def _fresh(self, claim: Claim) -> None:
+        remote_ref = f"refs/remotes/origin/{claim.branch}"
+        try:
+            self._git("rev-parse", "--verify", "--quiet", remote_ref, cwd=self.worktree)
+        except CheckoutError:
+            self._default_branch()
+            return
+        self._git("checkout", "-q", "-B", claim.branch, remote_ref, cwd=self.worktree)
+
+    def _default_branch(self) -> None:
+        """No unit branch yet: start from `main` when the remote has it, else the clone's HEAD."""
+        main_ref = "refs/remotes/origin/main"
+        try:
+            self._git("rev-parse", "--verify", "--quiet", main_ref, cwd=self.worktree)
+        except CheckoutError:
+            return
+        self._git("checkout", "-q", "-B", "main", main_ref, cwd=self.worktree)
+
+    def _resume(self, claim: Claim) -> None:
+        commit = claim.resume_commit
+        if not commit:
+            raise CheckoutMismatch("resume claim without resume_commit")
+        try:
+            self._git("fetch", "--no-tags", "origin", claim.branch, cwd=self.worktree)
+            self._git("merge-base", "--is-ancestor", commit, "FETCH_HEAD", cwd=self.worktree)
+            self._git("checkout", "-q", "-B", claim.branch, commit, cwd=self.worktree)
+        except CheckoutError as exc:
+            raise CheckoutMismatch(f"resume commit not on branch: {exc}") from exc
+        head = self._git("rev-parse", "HEAD", cwd=self.worktree)
+        if head != commit:
+            raise CheckoutMismatch(f"HEAD {head} is not the resume commit {commit}")
+
+    # -- build environment -------------------------------------------------------------------
+    def build_env(self, settings: Settings) -> dict[str, str]:
+        """Exactly the allowlist of design.md; nothing is inherited outside it."""
+        self.home.mkdir(parents=True, exist_ok=True)
+        env = {
+            "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+            "LANG": os.environ.get("LANG", "C.UTF-8"),
+            "HOME": str(self.home),
+            "HTTPS_PROXY": settings.https_proxy,
+            "HTTP_PROXY": settings.https_proxy,
+            "NO_PROXY": settings.no_proxy,
+            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+            "GH_CONFIG_DIR": str(self.gh_dir),
+            "GIT_CONFIG_GLOBAL": str(self.gitconfig),
+            "GIT_TERMINAL_PROMPT": "0",
+        }
+        credential = settings.claude_credential()
+        if credential is not None and credential.get_secret_value():
+            name = (
+                "ANTHROPIC_API_KEY"
+                if settings.claude_auth_mode == "api-key"
+                else ("CLAUDE_CODE_OAUTH_TOKEN")
+            )
+            env[name] = credential.get_secret_value()
+        return env
