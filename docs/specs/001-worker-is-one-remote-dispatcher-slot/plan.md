@@ -17,12 +17,14 @@ tasks:
     covers: [AC-001.5, AC-001.9, AC-001.10]
     parallel_safe: true
     depends_on: []
+    done: true
   - id: t3
     title: Image with pinned sdlc-foundry, git, Claude Code CLI, uid 10001 and no nonessential traffic
     files: [Dockerfile, docker/install-sdlc-foundry.sh, sdlc-foundry.version, docs/project-notes.md, tests/unit/test_image.py]
     covers: [AC-001.1, AC-001.6, AC-001.7]
     parallel_safe: true
     depends_on: []
+    done: true
   - id: t4
     title: Control client for the four worker calls
     files: [src/castline_worker/control.py, tests/unit/test_control.py]
