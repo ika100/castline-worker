@@ -31,18 +31,21 @@ tasks:
     covers: [AC-001.1, AC-001.3, AC-001.5, AC-001.8, AC-001.9]
     parallel_safe: true
     depends_on: [t1, t2]
+    done: true
   - id: t5
     title: Workspace - wipe, fresh and resume checkout, token files, build environment
     files: [src/castline_worker/workspace.py, tests/unit/test_workspace.py]
     covers: [AC-001.4, AC-001.5, AC-001.7, AC-001.10]
     parallel_safe: true
     depends_on: [t2]
+    done: true
   - id: t6
     title: Build runner with lease guard and outcome capture
     files: [src/castline_worker/foundry.py, tests/unit/test_foundry.py]
     covers: [AC-001.1, AC-001.2, AC-001.4, AC-001.9]
     parallel_safe: true
     depends_on: [t2]
+    done: true
   - id: t7
     title: Pod-local checks through the proxy
     files: [src/castline_worker/checks.py, tests/unit/test_checks.py]

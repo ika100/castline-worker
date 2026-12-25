@@ -254,6 +254,7 @@ class Harness:
 
     def worker(self, fake: FakeControl, argv: list[str], workspace: Any = None) -> Any:
         from castline_worker.worker import Worker
+
         from castline_worker.workspace import Workspace
 
         return Worker(

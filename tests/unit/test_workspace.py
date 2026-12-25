@@ -138,10 +138,16 @@ def test_gitconfig_helper_returns_token(tmp_path: Path) -> None:
     out = subprocess.run(  # noqa: S603
         ["git", "credential", "fill"],  # noqa: S607
         input="protocol=https\nhost=github.com\n\n",
-        env={**os.environ, "GIT_CONFIG_GLOBAL": str(ws.gitconfig), "GIT_TERMINAL_PROMPT": "0"},
+        env={
+            **os.environ,
+            "GIT_CONFIG_GLOBAL": str(ws.gitconfig),
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_TERMINAL_PROMPT": "0",
+        },
         capture_output=True,
         text=True,
         check=True,
+        timeout=30,
     ).stdout
     assert "password=tok-x" in out
 
