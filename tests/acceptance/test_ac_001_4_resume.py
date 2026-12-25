@@ -127,8 +127,9 @@ def test_ac_001_4_resume_commit_not_on_the_branch_is_not_built(  # AC-001.4
 def test_ac_001_4_workspace_checkout_resume_asserts_head(  # AC-001.4
     harness: Any, remote: dict[str, str], claim_factory: Any
 ) -> None:
-    from castline_worker.models import Claim
     from castline_worker.workspace import Workspace
+
+    from castline_worker.models import Claim
 
     ws = Workspace(harness.worktree, harness.runtime)
     claim = Claim.model_validate(
@@ -144,8 +145,9 @@ def test_ac_001_4_workspace_checkout_resume_asserts_head(  # AC-001.4
 def test_design_fresh_claim_without_remote_branch_starts_on_default_branch(
     harness: Any, remote: dict[str, str], claim_factory: Any
 ) -> None:
-    from castline_worker.models import Claim
     from castline_worker.workspace import Workspace
+
+    from castline_worker.models import Claim
 
     ws = Workspace(harness.worktree, harness.runtime)
     claim = Claim.model_validate(claim_factory(harness.clock.now(), branch="unit/new"))
@@ -156,8 +158,9 @@ def test_design_fresh_claim_without_remote_branch_starts_on_default_branch(
 def test_design_fresh_claim_with_remote_branch_checks_it_out(
     harness: Any, remote: dict[str, str], claim_factory: Any
 ) -> None:
-    from castline_worker.models import Claim
     from castline_worker.workspace import Workspace
+
+    from castline_worker.models import Claim
 
     ws = Workspace(harness.worktree, harness.runtime)
     claim = Claim.model_validate(claim_factory(harness.clock.now(), branch="unit/12"))

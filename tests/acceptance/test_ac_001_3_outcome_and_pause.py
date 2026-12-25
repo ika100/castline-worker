@@ -117,9 +117,8 @@ def test_ac_001_3_worker_bug_answers_exit_one_without_retry(  # AC-001.3
 
 
 def test_ac_001_3_report_outcome_maps_results(harness: Any) -> None:  # AC-001.3
-    from castline_worker.models import Claim
-
     from castline_worker import control
+    from castline_worker.models import Claim
 
     fake = harness.control()
     client = harness.client(fake)
