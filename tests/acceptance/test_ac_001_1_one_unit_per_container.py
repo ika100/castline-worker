@@ -197,3 +197,72 @@ def test_ac_001_1_build_command_is_the_pinned_one(harness: Any) -> None:  # AC-0
     assert isinstance(foundry.BUILD_ARGV, tuple)
     assert foundry.BUILD_ARGV
     assert all(isinstance(part, str) and part for part in foundry.BUILD_ARGV)
+    assert foundry.BUILD_ARGV[:3] == ("cplat", "dispatch", "build-claim")
+
+
+# A stand-in for the pinned release's `cplat dispatch build-claim <claim> --out <outcome>`: like the
+# real one (dispatch_build_claim.py, dispatch_state.py) it writes --out through a temp file in the
+# --out directory plus a rename (so that directory must be writable: /dev is not) and prints an
+# `outcome: <path>` line on stdout, which is not the outcome document.
+STAND_IN_CPLAT = """#!{python}
+import json, os, sys, tempfile
+
+args = sys.argv[1:]
+open({argv_log!r}, "w").write(json.dumps(args))
+if args[:2] != ["dispatch", "build-claim"]:
+    sys.exit(2)
+claim_path = args[2]
+out = args[args.index("--out") + 1]
+claim = json.load(open(claim_path))
+doc = {{"schema": 1, "outcome": "done", "admission_value": claim["admission_value"]}}
+directory = os.path.dirname(os.path.abspath(out))
+if directory == "/dev" or not os.access(directory, os.W_OK):
+    print("cannot write the outcome next to " + out, file=sys.stderr)
+    sys.exit(3)
+fd, tmp = tempfile.mkstemp(dir=directory, prefix=".outcome-")
+with os.fdopen(fd, "w") as handle:
+    json.dump(doc, handle)
+os.replace(tmp, out)
+print("outcome: " + out)
+"""
+
+
+def test_ac_001_1_real_build_claim_outcome_is_read_from_a_runtime_file(  # AC-001.1
+    harness: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+    import sys
+
+    from castline_worker.worker import Worker
+    from castline_worker.workspace import Workspace
+
+    bin_dir = harness.tmp / "bin"
+    bin_dir.mkdir()
+    argv_log = harness.tmp / "argv.json"
+    cplat = bin_dir / "cplat"
+    cplat.write_text(STAND_IN_CPLAT.format(python=sys.executable, argv_log=str(argv_log)))
+    cplat.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
+
+    fake = harness.control()
+    # the worker's own default build command, as the image runs it
+    worker = Worker(
+        settings=harness.settings(),
+        control=harness.client(fake),
+        workspace=Workspace(harness.worktree, harness.runtime),
+        clock=harness.clock,
+        sleep=harness.sleep,
+        exit=harness.exit,
+    )
+    code = harness.run(worker)
+
+    assert argv_log.exists(), "the pinned build command was not run"
+    args = json.loads(argv_log.read_text())
+    out = Path(args[args.index("--out") + 1])
+    assert out.parent != Path("/dev"), "--out must be a real file the build can rename into"
+    assert out.parent.resolve().is_relative_to(harness.runtime.resolve()), "--out lives in runtime"
+    assert code == 0
+    assert len(fake.outcomes) == 1
+    reported = json.loads(fake.outcomes[0].content)
+    assert reported["outcome"] == "done"
+    assert reported["admission_value"] == "admission-secret-value"
