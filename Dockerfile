@@ -16,8 +16,8 @@ RUN --mount=type=secret,id=netrc,target=/root/.netrc,required=false uv sync --lo
 
 FROM node:22-bookworm-slim AS claude-cli
 # Node LTS and the pinned Claude Code CLI; the runtime stage copies the result.
-ARG CLAUDE_CODE_VERSION=2.1.0
-RUN npm install -g --prefix /opt/claude "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" && npm cache clean --force
+ARG CLAUDE_CODE_VERSION=2.1.311
+RUN npm install -g --include=optional --prefix /opt/claude "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" && npm cache clean --force
 
 
 FROM python:3.12-slim AS runtime
