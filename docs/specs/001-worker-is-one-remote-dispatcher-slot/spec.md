@@ -1,7 +1,7 @@
 ---
 spec_id: 001-worker-is-one-remote-dispatcher-slot
 title: Worker is one remote dispatcher slot that builds one claimed unit per container life, isolated, and reports back
-status: building
+status: draft
 priority: P1
 shape: service-python
 parent: ika100/castline-gitops:001-m1-one-owner-s-server
@@ -268,10 +268,11 @@ adversarial cluster tests are castline-gitops's; this repo's tests cover what th
 - **AC-001.3** Given the line paused or the dispatcher's `budget` need raised while a unit builds, when its build ends, then the worker sends its outcome unchanged to POST /v1/claims/{claim_id}/outcome, retrying every 30 s until control accepts it or the claim's `lease_expires_at` passes, then exits; a pause or the budget never stops a running build, and a claim answered 204 starts no build (system AC-001.9, AC-001.10)
 - **AC-001.4** Given a claim with `resume` true, when the worker builds it, then it checks out exactly the claim's `resume_commit` on the claim's branch from GitHub, where the checkpoint and the owner's answers are, reads nothing from the run store, and no step the checkpoint marks done runs again (system AC-001.16)
 - **AC-001.5** Given an item token that expires in less than 10 minutes, when the build still runs, then the worker gets a fresh one from POST /v1/claims/{claim_id}/token and the build continues with it; every Castline call carries the claim's admission value, which the worker keeps only in memory; an issue unit is built only from the claim's `issue` text with its `sha256` checked, and the worker never calls GitHub for the live issue (system AC-001.3, AC-001.7)
-- **AC-001.6** Given a worker container, when it is inspected, then it runs as uid 10001 and never as root, finds no service-account token under /var/run/secrets/kubernetes.io/serviceaccount, holds no cluster, prod, run store or notification credential, and wipes its worktree before it exits and again before it claims; a test fails for each of these when the defence is removed (system AC-001.6)
+- **AC-001.6** Given a worker container, when it is inspected, then it runs as uid 10001 and never as root, finds no service-account token under /var/run/secrets/kubernetes.io/serviceaccount, and holds no cluster, prod, run store or notification credential (system AC-001.6) (guard)
 - **AC-001.7** Given the worker's outbound calls, when it reaches Anthropic, GitHub or a package registry, then every call goes through HTTPS_PROXY, the image sets CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, and no call goes to the Castline project (system AC-001.6, AC-001.11)
 - **AC-001.8** Given a started worker, when it calls POST /v1/workers/{worker_id}/checks at start and every 10 minutes, then it reports its pod-local checks (Claude credential present for the auth mode setting, an HTTPS request through the proxy to api.anthropic.com and to github.com) each as ok or fail with a one-line fix, and the Claude credential's expiry date or null when it cannot read one (system AC-001.2, AC-001.8)
 - **AC-001.9** Given a build that ends ready to land, done, escalated, unfinished or at a usage limit, when the worker reports it, then the outcome carries the run's usage with its cost in USD and the run record, which the dispatcher in control books into its ledger and run store and on which it raises any notification, and the worker sends no notification of its own (system AC-001.8, AC-001.10, AC-001.12)
+- **AC-001.10** Given a worker container with a worktree, when it finishes a unit and when it starts, then it wipes its worktree before it exits and again before it claims, so no file of one unit is left for the next; a test fails for each of these defences (the wipe before exit, the wipe before claim, and each property of AC-001.6) when the defence is removed (system AC-001.6)
 
 ## Non-goals
 
@@ -290,3 +291,4 @@ adversarial cluster tests are castline-gitops's; this repo's tests cover what th
 - 2026-12-24 created from the system plan, with its criteria (spec 147)
 - 2026-12-24 approved
 - 2026-12-24 building
+- 2026-12-25 draft: amend: split AC-001.6 into guard (image properties) and isolation behaviour
