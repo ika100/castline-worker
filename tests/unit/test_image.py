@@ -1,0 +1,44 @@
+"""The Dockerfile keeps the pinned sdlc-foundry, uid 10001, no nonessential traffic."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def _lines() -> list[str]:
+    text = re.sub(r"\\\n", " ", (ROOT / "Dockerfile").read_text())
+    return [ln.strip() for ln in text.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+
+
+def test_final_user_is_10001_and_root_never_follows() -> None:
+    lines = _lines()
+    users = [i for i, ln in enumerate(lines) if ln.upper().startswith("USER ")]
+    assert users
+    assert lines[users[-1]].split()[1] == "10001:10001"
+    assert not [ln for ln in lines[users[-1] :] if re.match(r"USER\s+(root|0)\b", ln, re.I)]
+
+
+def test_nonessential_traffic_is_disabled() -> None:
+    env = [ln for ln in _lines() if ln.upper().startswith("ENV ")]
+    assert any("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1" in ln for ln in env)
+
+
+def test_version_file_is_copied_and_installed() -> None:
+    lines = _lines()
+    assert any(
+        ln.startswith("COPY") and "sdlc-foundry.version" in ln and "/app/sdlc-foundry.version" in ln
+        for ln in lines
+    )
+    assert any("install-sdlc-foundry.sh /app/sdlc-foundry.version" in ln for ln in lines)
+    assert re.fullmatch(r"v?\d+\.\d+\.\d+", (ROOT / "sdlc-foundry.version").read_text().strip())
+
+
+def test_runtime_has_git_and_the_claude_cli() -> None:
+    lines = _lines()
+    assert any("apt-get install" in ln and " git " in f" {ln} " for ln in lines)
+    assert any("@anthropic-ai/claude-code@" in ln for ln in lines)
+    assert any(ln.startswith("EXPOSE 8080") for ln in lines)
+    assert any(ln.startswith("HEALTHCHECK") for ln in lines)
