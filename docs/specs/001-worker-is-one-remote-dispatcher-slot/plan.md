@@ -59,6 +59,7 @@ tasks:
     covers: [AC-001.1, AC-001.2, AC-001.3, AC-001.4, AC-001.5, AC-001.8, AC-001.9, AC-001.10]
     parallel_safe: false
     depends_on: [t4, t5, t6, t7]
+    done: true
   - id: g1
     title: Wire the worker's auth, Claude credential, auth mode and probes into the castline-worker entry
     repo: ika100/castline-gitops
