@@ -37,9 +37,8 @@ def test_ac_001_2_guard_ends_build_before_lease_six_minute_lease(  # AC-001.2
 def test_ac_001_2_run_build_reports_lease_guard_fired(  # AC-001.2
     harness: Any, sleep_build: list[str], claim_factory: Any, gone: Any
 ) -> None:
-    from castline_worker.models import Claim
-
     from castline_worker import foundry
+    from castline_worker.models import Claim
 
     harness.use_speed_clock(100.0)
     pidfile = harness.tmp / "build2.pid"
@@ -64,9 +63,8 @@ def test_ac_001_2_run_build_reports_lease_guard_fired(  # AC-001.2
 def test_ac_001_2_run_build_finishing_before_guard_returns_outcome(  # AC-001.2
     harness: Any, outcome_build: list[str], claim_factory: Any
 ) -> None:
-    from castline_worker.models import Claim
-
     from castline_worker import foundry
+    from castline_worker.models import Claim
 
     doc = claim_factory(harness.clock.now())
     result = foundry.run_build(

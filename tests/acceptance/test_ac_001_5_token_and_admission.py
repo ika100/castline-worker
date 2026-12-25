@@ -103,9 +103,8 @@ def test_ac_001_5_token_403_ends_the_build_and_the_life(  # AC-001.5
 
 
 def test_ac_001_5_client_mint_token_maps_answers(harness: Any) -> None:  # AC-001.5
-    from castline_worker.models import Claim
-
     from castline_worker import control
+    from castline_worker.models import Claim
 
     fake = harness.control()
     client = harness.client(fake)
@@ -186,8 +185,9 @@ def test_ac_001_5_claim_model_checks_issue_sha(claim_factory: Any) -> None:  # A
 
 
 def test_ac_001_5_token_files_are_private_and_replaced(harness: Any) -> None:  # AC-001.5
-    from castline_worker.models import ItemToken
     from castline_worker.workspace import Workspace
+
+    from castline_worker.models import ItemToken
 
     ws = Workspace(harness.worktree, harness.runtime)
     expires = harness.clock.now() + timedelta(hours=1)

@@ -115,9 +115,8 @@ def test_ac_001_8_checks_repeat_every_ten_minutes(  # AC-001.8
 def test_ac_001_8_client_post_checks(  # AC-001.8
     harness: Any, answer: httpx.Response, ok: bool
 ) -> None:
-    from castline_worker.models import ChecksReport
-
     from castline_worker import control
+    from castline_worker.models import ChecksReport
 
     report = ChecksReport(
         sdlc_foundry_version="v1",
@@ -139,8 +138,9 @@ def test_ac_001_8_client_post_checks(  # AC-001.8
 
 
 def test_ac_001_8_models_enforce_the_contract_rules() -> None:  # AC-001.8
-    from castline_worker.models import Check, ChecksReport
     from pydantic import ValidationError
+
+    from castline_worker.models import Check, ChecksReport
 
     with pytest.raises(ValidationError):
         Check(name="x", status="maybe", fix=None)  # type: ignore[arg-type]
