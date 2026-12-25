@@ -1,7 +1,7 @@
 ---
 spec_id: 001-worker-is-one-remote-dispatcher-slot
 shape: service-python
-spec_hash: f2fa3bc1873d
+spec_hash: 235bcebf99f5
 summary: One-unit-per-container worker that claims from control, builds with pinned sdlc-foundry under a lease guard, refreshes its item token, reports the outcome unchanged and exits
 tasks:
   - id: t1
