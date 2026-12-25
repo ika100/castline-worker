@@ -36,7 +36,8 @@ if [ -z "$launcher" ]; then
   exit 1
 fi
 ln -sf "$launcher" /usr/local/bin/cplat
-cplat --help > /dev/null
+# run it from the pinned checkout, never a fetched main (the launcher would clone main without CPLAT_PLATFORM)
+CPLAT_PLATFORM="$checkout" cplat --help > /dev/null
 
 installed="$(claude plugin list 2>&1 || true)"
 for plugin in "${plugins[@]}"; do

@@ -43,16 +43,20 @@ COPY --from=claude-cli /usr/local/bin/node /usr/local/bin/node
 COPY --from=claude-cli /opt/claude /opt/claude
 RUN ln -s /opt/claude/bin/claude /usr/local/bin/claude
 
+# cplat runs its platform scripts through uv: the same binary the builder stage installed.
+COPY --from=builder /usr/local/bin/uv /usr/local/bin/uv
+
 # The release of sdlc-foundry lives in one file: installed here, read at runtime for the checks report.
 COPY sdlc-foundry.version /app/sdlc-foundry.version
 COPY docker/install-sdlc-foundry.sh /usr/local/bin/install-sdlc-foundry.sh
 RUN bash /usr/local/bin/install-sdlc-foundry.sh /app/sdlc-foundry.version \
-    && chown -R 10001:10001 /app/.claude /app/sdlc-foundry
+    && chown -R 10001:10001 /app/.claude /app/sdlc-foundry /app/.cache
 
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+    CPLAT_PLATFORM=/app/sdlc-foundry \
     PORT=8080
 
 USER 10001:10001
