@@ -143,9 +143,9 @@ record, last pushed head) are not inspected.
  "claude_credential_expires_at": "<RFC 3339 UTC>" | null}
 ```
 
-- `claude_credential`: ok when the variable for `CASTLINE_CLAUDE_AUTH_MODE` is non-empty
-  (`api-key` → `ANTHROPIC_API_KEY`, `oauth` → `CLAUDE_CODE_OAUTH_TOKEN`). Fix e.g.
-  "set CLAUDE_CODE_OAUTH_TOKEN in the castline-claude secret (auth mode oauth)".
+- `claude_credential`: ok when the variable for `CASTLINE_CLAUDE_AUTH` is non-empty
+  (`api-key` → `ANTHROPIC_API_KEY`, `subscription` → `CLAUDE_CODE_OAUTH_TOKEN`). Fix e.g.
+  "set CLAUDE_CODE_OAUTH_TOKEN in the castline-claude secret (CASTLINE_CLAUDE_AUTH=subscription)".
 - `proxy_anthropic` / `proxy_github`: `HEAD https://api.anthropic.com/` and `https://github.com/`
   through `HTTPS_PROXY` explicitly (`httpx.Client(proxy=...)`, 10 s). Any HTTP response is ok; an
   unset `HTTPS_PROXY`, proxy refusal, TLS or connect error is fail with a fix naming the proxy/host.
@@ -226,7 +226,7 @@ shutdown; AC-001.10): `$CASTLINE_WORKTREE_DIR` (default `/tmp/castline/worktree`
 | `CASTLINE_WORKER_AUTH` | required | bearer for worker calls; never passed to the build |
 | `HOSTNAME` | required | `worker_id` (<= 253) |
 | `HTTPS_PROXY`, `NO_PROXY` | required / `""` | egress proxy (system provides) |
-| `CASTLINE_CLAUDE_AUTH_MODE` | `oauth` | `oauth` or `api-key` |
+| `CASTLINE_CLAUDE_AUTH` | `subscription` | `subscription` or `api-key` |
 | `CLAUDE_CODE_OAUTH_TOKEN` / `ANTHROPIC_API_KEY` | none | Claude credential of the mode |
 | `CASTLINE_CLAUDE_CREDENTIAL_EXPIRES_AT` | unset | optional RFC 3339 expiry for the checks report |
 | `CASTLINE_WORKTREE_DIR`, `CASTLINE_RUNTIME_DIR` | `/tmp/castline/...` | wiped dirs |

@@ -17,7 +17,7 @@ REQUIRED = {
 
 def _env(monkeypatch: pytest.MonkeyPatch, **extra: str) -> None:
     for key in (
-        "CASTLINE_CLAUDE_AUTH_MODE",
+        "CASTLINE_CLAUDE_AUTH",
         "CLAUDE_CODE_OAUTH_TOKEN",
         "ANTHROPIC_API_KEY",
         "NO_PROXY",
@@ -34,7 +34,7 @@ def test_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     _env(monkeypatch)
     s = Settings()  # type: ignore[call-arg]
     assert s.worker_id == "worker-0"
-    assert s.claude_auth_mode == "oauth"
+    assert s.claude_auth_mode == "subscription"
     assert s.no_proxy == ""
     assert s.worktree_dir == Path("/tmp/castline/worktree")  # noqa: S108
     assert s.sdlc_foundry_version_file == Path("/app/sdlc-foundry.version")
@@ -54,7 +54,7 @@ def test_secrets_stay_out_of_repr(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_api_key_mode_picks_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
     _env(
         monkeypatch,
-        CASTLINE_CLAUDE_AUTH_MODE="api-key",
+        CASTLINE_CLAUDE_AUTH="api-key",
         ANTHROPIC_API_KEY="key",
         CLAUDE_CODE_OAUTH_TOKEN="oauth",
     )
@@ -79,6 +79,6 @@ def test_worker_id_max_253(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_bad_auth_mode_fails(monkeypatch: pytest.MonkeyPatch) -> None:
-    _env(monkeypatch, CASTLINE_CLAUDE_AUTH_MODE="token")
+    _env(monkeypatch, CASTLINE_CLAUDE_AUTH="token")
     with pytest.raises(ValidationError):
         Settings()  # type: ignore[call-arg]

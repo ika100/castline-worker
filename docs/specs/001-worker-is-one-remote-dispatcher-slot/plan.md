@@ -52,6 +52,7 @@ tasks:
     covers: [AC-001.7, AC-001.8]
     parallel_safe: true
     depends_on: [t1, t2]
+    done: true
   - id: t8
     title: Worker life - isolation guard, wipe, claim loop, token refresher, checks loop, report, wipe and exit; readiness
     files: [src/castline_worker/worker.py, src/castline_worker/main.py, tests/unit/test_worker.py, tests/test_health.py]
@@ -67,6 +68,7 @@ tasks:
     covers: [AC-001.1, AC-001.8]
     parallel_safe: true
     depends_on: []
+    done: true
 human_steps:
   - Confirm the sdlc-foundry release carrying specs 262, 263, 264 and 265 is published; its tag goes into sdlc-foundry.version (t3) and its remote-slot build command into foundry.BUILD_ARGV (t6)
 ---
@@ -203,7 +205,7 @@ worktree wipe before claim and before every exit). t1 is unchanged and already m
 **Goal:** the worker starts with what it needs beyond the env the system already provides (`CASTLINE_CONTROL_URL`, `HTTPS_PROXY`, `NO_PROXY`, replicas 2).
 
 **Implementation notes:**
-- env `CASTLINE_WORKER_AUTH` from the secret control shares with workers; env `CASTLINE_CLAUDE_AUTH_MODE` and the matching Claude credential (`CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`) from the Claude secret; optional `CASTLINE_CLAUDE_CREDENTIAL_EXPIRES_AT` from the installer.
+- env `CASTLINE_WORKER_AUTH` from the secret control shares with workers; env `CASTLINE_CLAUDE_AUTH` and the matching Claude credential (`CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`) from the Claude secret; optional `CASTLINE_CLAUDE_CREDENTIAL_EXPIRES_AT` from the installer.
 - Port 8080, liveness `/health`, readiness `/ready`.
 - When the pod's root filesystem is read-only: a pod-local `emptyDir` at `/tmp/castline` (not shared with any other pod).
 - Skip any item the gitops part of plan 001 already wires; nothing else in the entry changes.

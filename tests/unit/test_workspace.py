@@ -217,7 +217,7 @@ def test_build_env_is_the_allowlist(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
 
 def test_build_env_api_key_mode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    s = settings(monkeypatch, CASTLINE_CLAUDE_AUTH_MODE="api-key", ANTHROPIC_API_KEY="key")
+    s = settings(monkeypatch, CASTLINE_CLAUDE_AUTH="api-key", ANTHROPIC_API_KEY="key")
     env = make_ws(tmp_path).build_env(s)
     assert env["ANTHROPIC_API_KEY"] == "key"
     assert "CLAUDE_CODE_OAUTH_TOKEN" not in env

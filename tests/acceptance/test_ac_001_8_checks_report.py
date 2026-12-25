@@ -47,7 +47,7 @@ def test_ac_001_8_missing_credential_fails_with_one_line_fix(harness: Any) -> No
 def test_ac_001_8_api_key_mode_reads_the_api_key_variable(harness: Any) -> None:  # AC-001.8
     from castline_worker import checks
 
-    harness.monkeypatch.setenv("CASTLINE_CLAUDE_AUTH_MODE", "api-key")
+    harness.monkeypatch.setenv("CASTLINE_CLAUDE_AUTH", "api-key")
     harness.monkeypatch.setenv("ANTHROPIC_API_KEY", "key")
     harness.monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN")
     report = checks.run_checks(harness.settings(), transport=_ok_transport([]))

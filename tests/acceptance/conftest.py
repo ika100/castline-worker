@@ -198,7 +198,7 @@ class Harness:
             "HOSTNAME": "worker-pod-0",
             "HTTPS_PROXY": "http://127.0.0.1:9",
             "NO_PROXY": "castline-control,localhost,127.0.0.1",
-            "CASTLINE_CLAUDE_AUTH_MODE": "oauth",
+            "CASTLINE_CLAUDE_AUTH": "subscription",
             "CLAUDE_CODE_OAUTH_TOKEN": OAUTH,
             "CASTLINE_WORKTREE_DIR": str(self.worktree),
             "CASTLINE_RUNTIME_DIR": str(self.runtime),

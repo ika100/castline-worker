@@ -20,8 +20,8 @@ class Settings(BaseSettings):
     worker_id: str = Field(validation_alias="HOSTNAME", min_length=1, max_length=253)
     https_proxy: str = Field(validation_alias="HTTPS_PROXY", min_length=1)
     no_proxy: str = Field(default="", validation_alias="NO_PROXY")
-    claude_auth_mode: Literal["oauth", "api-key"] = Field(
-        default="oauth", validation_alias="CASTLINE_CLAUDE_AUTH_MODE"
+    claude_auth_mode: Literal["subscription", "api-key"] = Field(
+        default="subscription", validation_alias="CASTLINE_CLAUDE_AUTH"
     )
     claude_code_oauth_token: SecretStr | None = Field(
         default=None, validation_alias="CLAUDE_CODE_OAUTH_TOKEN"
