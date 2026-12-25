@@ -11,10 +11,11 @@ def test_health_returns_ok(client: TestClient) -> None:
     assert response.json() == {"status": "ok"}
 
 
-def test_ready_returns_ready(client: TestClient) -> None:
+def test_ready_waits_for_control_without_a_worker(client: TestClient) -> None:
+    # A plain TestClient does not run the lifespan: no worker thread, no claim answer yet.
     response = client.get("/ready")
-    assert response.status_code == 200
-    assert response.json() == {"status": "ready"}
+    assert response.status_code == 503
+    assert response.json() == {"status": "waiting for control"}
 
 
 def test_ping_returns_project_name(client: TestClient) -> None:
