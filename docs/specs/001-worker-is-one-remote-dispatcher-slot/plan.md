@@ -60,23 +60,13 @@ tasks:
     parallel_safe: false
     depends_on: [t4, t5, t6, t7]
     done: true
-  - id: g1
-    title: Wire the worker's auth, Claude credential, auth mode and probes into the castline-worker entry
-    repo: ika100/castline-gitops
-    order: before-merge
-    files: [system.yaml]
-    apps: [castline-worker-dev]
-    covers: [AC-001.1, AC-001.8]
-    parallel_safe: true
-    depends_on: []
-    done: true
 human_steps:
   - Confirm the sdlc-foundry release carrying specs 262, 263, 264 and 265 is published; its tag goes into sdlc-foundry.version (t3) and its remote-slot build command into foundry.BUILD_ARGV (t6)
 ---
 
 # Plan — 001 Worker is one remote dispatcher slot
 
-Levels: t1 (done), t2, t3, g1 → t4, t5, t6, t7 → t8. Design: [design.md](design.md).
+Levels: t1 (done), t2, t3 → t4, t5, t6, t7 → t8. Design: [design.md](design.md).
 
 This is the second plan (the first is [plan.v1.md](plan.v1.md)). The amendment split the old AC-001.6:
 AC-001.6 is now a guard (image runs as uid 10001, no baked credentials; already true, kept true by t3),
@@ -198,17 +188,6 @@ worktree wipe before claim and before every exit). t1 is unchanged and already m
 
 **Done when:** all acceptance tests of AC-001.1 to AC-001.10 that run in-process pass (for AC-001.10 also the worker-level tests: exit before any call on a violation, wipe before claim and before exit, wipe on a failed exit), `devbox run ci` passes.
 
-## g1 — Wire the worker's auth, Claude credential, auth mode and probes into the castline-worker entry
+## Plan departures
 
-**Repo:** ika100/castline-gitops (`order: before-merge`)
-**Files:** system.yaml
-**Covers:** AC-001.1, AC-001.8
-**Goal:** the worker starts with what it needs beyond the env the system already provides (`CASTLINE_CONTROL_URL`, `HTTPS_PROXY`, `NO_PROXY`, replicas 2).
-
-**Implementation notes:**
-- env `CASTLINE_WORKER_AUTH` from the secret control shares with workers; env `CASTLINE_CLAUDE_AUTH` and the matching Claude credential (`CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`) from the Claude secret; optional `CASTLINE_CLAUDE_CREDENTIAL_EXPIRES_AT` from the installer.
-- Port 8080, liveness `/health`, readiness `/ready`.
-- When the pod's root filesystem is read-only: a pod-local `emptyDir` at `/tmp/castline` (not shared with any other pod).
-- Skip any item the gitops part of plan 001 already wires; nothing else in the entry changes.
-
-**Done when:** the castline-worker-dev app is Synced/Healthy and both slots report ready after control answers their first claim.
+- g1 (worker entry in castline-gitops) is covered by the hand-written system repo PR ika100/castline-gitops#11, which merges before the joint dev PR; the system ship owns that change.
