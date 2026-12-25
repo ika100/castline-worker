@@ -31,11 +31,11 @@ class Settings(BaseSettings):
         default=None, validation_alias="CASTLINE_CLAUDE_CREDENTIAL_EXPIRES_AT"
     )
     worktree_dir: Path = Field(
-        default=Path("/tmp/castline/worktree"),  # noqa: S108
+        default=Path("/tmp/castline/worktree"),  # noqa: S108  # nosec B108 - overridable default
         validation_alias="CASTLINE_WORKTREE_DIR",
     )
     runtime_dir: Path = Field(
-        default=Path("/tmp/castline/runtime"),  # noqa: S108
+        default=Path("/tmp/castline/runtime"),  # noqa: S108  # nosec B108 - overridable default
         validation_alias="CASTLINE_RUNTIME_DIR",
     )
     sdlc_foundry_version_file: Path = Field(

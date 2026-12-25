@@ -184,7 +184,7 @@ class Worker:
                 "build_without_outcome", claim_id=claim.claim_id, returncode=result.returncode
             )
             return 1
-        assert isinstance(result, Finished)
+        assert isinstance(result, Finished)  # nosec B101 - type narrowing only
         problems = check_outcome_rules(result.outcome_raw, claim)
         if problems:
             log.error("outcome_rules_violated", claim_id=claim.claim_id, problems=problems)

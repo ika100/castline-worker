@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import shlex
 import stat
-import subprocess  # noqa: S404
+import subprocess  # noqa: S404  # nosec B404 - fixed argv, no shell
 from collections.abc import Callable
 from pathlib import Path
 
@@ -137,7 +137,7 @@ class Workspace:
 
     def _git(self, *args: str, cwd: Path) -> str:
         try:
-            done = subprocess.run(  # noqa: S603
+            done = subprocess.run(  # noqa: S603  # nosec B603 B607 - fixed git argv, no shell, git from the image
                 ["git", *args],  # noqa: S607
                 cwd=cwd,
                 env=self._git_env(),

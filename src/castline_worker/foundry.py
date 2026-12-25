@@ -10,7 +10,7 @@ import contextlib
 import json
 import os
 import signal
-import subprocess
+import subprocess  # nosec B404 - fixed argv, no shell
 import threading
 from collections import deque
 from collections.abc import Mapping, Sequence
@@ -122,7 +122,7 @@ def run_build(
     """Run `argv` with the claim on stdin; end it `margin` before the lease runs out."""
     secret = claim.admission_value.get_secret_value()
     deadline = claim.lease_expires_at - margin
-    proc = subprocess.Popen(  # noqa: S603  (argv is a fixed tuple, no shell)
+    proc = subprocess.Popen(  # noqa: S603  # nosec B603 - argv is a fixed tuple, no shell
         list(argv),
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
@@ -131,9 +131,8 @@ def run_build(
         env=dict(env),
         start_new_session=True,
     )
-    assert proc.stdin is not None
-    assert proc.stdout is not None
-    assert proc.stderr is not None
+    if proc.stdin is None or proc.stdout is None or proc.stderr is None:
+        raise RuntimeError("build process started without its pipes")
     out: list[bytes] = []
     tail: deque[str] = deque(maxlen=TAIL_LINES)
     workers: list[threading.Thread] = [
