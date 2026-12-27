@@ -1,7 +1,7 @@
 ---
 spec_id: 001-worker-is-one-remote-dispatcher-slot
 title: Worker is one remote dispatcher slot that builds one claimed unit per container life, isolated, and reports back
-status: done
+status: draft
 priority: P1
 shape: service-python
 parent: ika100/castline-gitops:001-m1-one-owner-s-server
@@ -267,18 +267,25 @@ adversarial cluster tests are castline-gitops's; this repo's tests cover what th
 - **AC-001.2** Given a claim being built, when its build is still running 5 minutes before the claim's `lease_expires_at`, then the worker ends the build command, sends no outcome and exits, so the lease runs out with no slot building and the next slot resumes from the last pushed checkpoint; a test with a fake claim whose lease ends 6 minutes after the hand-off shows the build ended and the worker gone before the lease ends (system AC-001.5)
 - **AC-001.3** Given the line paused or the dispatcher's `budget` need raised while a unit builds, when its build ends, then the worker sends its outcome unchanged to POST /v1/claims/{claim_id}/outcome, retrying every 30 s until control accepts it or the claim's `lease_expires_at` passes, then exits; a pause or the budget never stops a running build, and a claim answered 204 starts no build (system AC-001.9, AC-001.10)
 - **AC-001.4** Given a claim with `resume` true, when the worker builds it, then it checks out exactly the claim's `resume_commit` on the claim's branch from GitHub, where the checkpoint and the owner's answers are, reads nothing from the run store, and no step the checkpoint marks done runs again (system AC-001.16)
-- **AC-001.5** Given an item token that expires in less than 10 minutes, when the build still runs, then the worker gets a fresh one from POST /v1/claims/{claim_id}/token and the build continues with it; every Castline call carries the claim's admission value, which the worker keeps only in memory; an issue unit is built only from the claim's `issue` text with its `sha256` checked, and the worker never calls GitHub for the live issue (system AC-001.3, AC-001.7)
+- ~~**AC-001.5**~~ withdrawn 2026-12-27: replaced by AC-001.11, because sdlc-foundry 6.0.0's build command refuses to start without GH_TOKEN or GITHUB_TOKEN in its environment. Old text: Given an item token that expires in less than 10 minutes, when the build still runs, then the worker gets a fresh one from POST /v1/claims/{claim_id}/token and the build continues with it; every Castline call carries the claim's admission value, which the worker keeps only in memory; an issue unit is built only from the claim's `issue` text with its `sha256` checked, and the worker never calls GitHub for the live issue (system AC-001.3, AC-001.7)
 - **AC-001.6** Given a worker container, when it is inspected, then it runs as uid 10001 and never as root, finds no service-account token under /var/run/secrets/kubernetes.io/serviceaccount, and holds no cluster, prod, run store or notification credential (system AC-001.6) (guard)
 - **AC-001.7** Given the worker's outbound calls, when it reaches Anthropic, GitHub or a package registry, then every call goes through HTTPS_PROXY, the image sets CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, and no call goes to the Castline project (system AC-001.6, AC-001.11)
 - **AC-001.8** Given a started worker, when it calls POST /v1/workers/{worker_id}/checks at start and every 10 minutes, then it reports its pod-local checks (Claude credential present for the auth mode setting, an HTTPS request through the proxy to api.anthropic.com and to github.com) each as ok or fail with a one-line fix, and the Claude credential's expiry date or null when it cannot read one (system AC-001.2, AC-001.8)
 - **AC-001.9** Given a build that ends ready to land, done, escalated, unfinished or at a usage limit, when the worker reports it, then the outcome carries the run's usage with its cost in USD and the run record, which the dispatcher in control books into its ledger and run store and on which it raises any notification, and the worker sends no notification of its own (system AC-001.8, AC-001.10, AC-001.12)
 - **AC-001.10** Given a worker container with a worktree, when it finishes a unit and when it starts, then it wipes its worktree before it exits and again before it claims, so no file of one unit is left for the next; a test fails for each of these defences (the wipe before exit, the wipe before claim, and each property of AC-001.6) when the defence is removed (system AC-001.6)
+- **AC-001.11** Given a claim the worker holds, when it starts the build command, then the build environment carries GH_TOKEN set to the item token the worker minted for this claim from POST /v1/claims/{claim_id}/token, and carries no GITHUB_TOKEN, no CASTLINE_WORKER_AUTH and no admission value; when the item token expires in less than 10 minutes while the build runs, the worker gets a fresh one from POST /v1/claims/{claim_id}/token and writes it to the token files that gh and git read, so a git push made after the first token's 1-hour lifetime succeeds with the fresh token; a build whose gh calls fail after that lifetime and that ends `unfinished` or without an outcome is handled as any such build (an outcome is sent unchanged, no outcome means none is sent and the lease runs out), so the next slot resumes from the last pushed checkpoint (AC-001.2); every Castline call carries the claim's admission value, which the worker keeps only in memory; an issue unit is built only from the claim's `issue` text with its `sha256` checked, and the worker never calls GitHub for the live issue (system AC-001.3, AC-001.7)
 
 ## Non-goals
+
+- Changing GH_TOKEN inside a running build: a running process cannot get a new environment value, so a refreshed token reaches the build only through the token files (AC-001.11).
 
 ## Assumptions
 
 <!-- Spec 149: decisions taken by default, approved with the spec. One bullet each: - **A1** <the decision> (other option: <…>; affects AC-…). A revised one is struck through (~~…~~), never deleted. -->
+
+- **A1** The build environment carries GH_TOKEN, set to the item token minted at build start, which departs from the design's rule "GH_TOKEN is never set in the build env"; the departure is lifted, and GH_TOKEN leaves the build environment again, once sdlc-foundry lets a remote slot read the refreshed credential from the token files (other option: none while sdlc-foundry 6.0.0 refuses to build without it; affects AC-001.11) (decided by the owner 2026-12-27)
+- **A2** GITHUB_TOKEN stays out of the build environment, since sdlc-foundry accepts either variable and one is enough (other option: set both to the same token; affects AC-001.11)
+- **A3** A build that loses gh access after the first token's 1-hour lifetime is accepted as a lost or unfinished attempt that resumes from the last pushed checkpoint, rather than restarted by the worker with a fresh GH_TOKEN (other option: the worker ends and restarts the build command with the fresh token; affects AC-001.11, AC-001.2) (decided by the owner 2026-12-27)
 
 ## Open questions
 
@@ -295,3 +302,5 @@ adversarial cluster tests are castline-gitops's; this repo's tests cover what th
 - 2026-12-25 approved; the old plan is plan.v1.md
 - 2026-12-25 building
 - 2026-12-25 done
+- 2026-12-27 draft: amend: pass the item token as GH_TOKEN, sdlc-foundry 6.0.0 build-claim needs it
+- 2026-12-27 amend: AC-001.5 withdrawn, replaced by AC-001.11 (GH_TOKEN set to the item token minted at build start; refreshed tokens go to the token files only; GITHUB_TOKEN, CASTLINE_WORKER_AUTH and the admission value stay out of the build env); A1 to A3 added
