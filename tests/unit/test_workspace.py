@@ -221,3 +221,13 @@ def test_build_env_api_key_mode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     env = make_ws(tmp_path).build_env(s)
     assert env["ANTHROPIC_API_KEY"] == "key"
     assert "CLAUDE_CODE_OAUTH_TOKEN" not in env
+
+
+def test_build_env_carries_the_claims_item_token(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s = settings(monkeypatch)
+    monkeypatch.setenv("GITHUB_TOKEN", "inherited")
+    env = make_ws(tmp_path).build_env(s, "item-token")
+    assert env["GH_TOKEN"] == "item-token"
+    assert "GITHUB_TOKEN" not in env

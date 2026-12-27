@@ -1,4 +1,4 @@
-"""AC-001.5: fresh item token before expiry; admission value on every claim call, memory only."""
+"""AC-001.11: fresh item token before expiry; admission value on every claim call, memory only."""
 
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ env_hits = [k for k, v in os.environ.items() if any(s in v for s in secrets)]
 env_names = sorted(os.environ)
 print(json.dumps({"schema": 1, "outcome": "done", "admission_value": claim["admission_value"],
                   "disk": found, "env_hits": env_hits, "env_names": env_names,
-                  "stdin_issue": claim.get("issue")}))
+                  "stdin_issue": claim.get("issue"), "gh_token": os.environ.get("GH_TOKEN")}))
 """
 
 MARKER_BUILD = """
@@ -52,7 +52,7 @@ print("{}")
 """
 
 
-def test_ac_001_5_token_is_refreshed_while_the_build_runs(harness: Any) -> None:  # AC-001.5
+def test_ac_001_11_token_is_refreshed_while_the_build_runs(harness: Any) -> None:  # AC-001.11
     fake = harness.control()
     fake.token_lifetime = timedelta(minutes=5)  # < 10 minutes left at once
     fake.token_answers = []
@@ -72,7 +72,7 @@ def test_ac_001_5_token_is_refreshed_while_the_build_runs(harness: Any) -> None:
     assert outcome["seen"].endswith("item-token-2"), "the build continued with the fresh token"
 
 
-def test_ac_001_5_token_calls_carry_admission_value(  # AC-001.5
+def test_ac_001_11_token_calls_carry_admission_value(  # AC-001.11
     harness: Any,
 ) -> None:
     fake = harness.control()
@@ -87,7 +87,7 @@ def test_ac_001_5_token_calls_carry_admission_value(  # AC-001.5
         assert json.loads(request.content) == {"worker_id": "worker-pod-0"}
 
 
-def test_ac_001_5_token_403_ends_the_build_and_the_life(  # AC-001.5
+def test_ac_001_11_token_403_ends_the_build_and_the_life(  # AC-001.11
     harness: Any, sleep_build: list[str], gone: Any
 ) -> None:
     fake = harness.control()
@@ -102,7 +102,7 @@ def test_ac_001_5_token_403_ends_the_build_and_the_life(  # AC-001.5
         assert gone(int(pidfile.read_text()))
 
 
-def test_ac_001_5_client_mint_token_maps_answers(harness: Any) -> None:  # AC-001.5
+def test_ac_001_11_client_mint_token_maps_answers(harness: Any) -> None:  # AC-001.11
     from castline_worker import control
     from castline_worker.models import Claim
 
@@ -122,7 +122,7 @@ def test_ac_001_5_client_mint_token_maps_answers(harness: Any) -> None:  # AC-00
         client.mint_token(claim)
 
 
-def test_ac_001_5_admission_value_and_auth_never_on_disk_or_in_build_env(  # AC-001.5
+def test_ac_001_11_build_env_has_the_item_token_but_no_auth(  # AC-001.11
     harness: Any,
 ) -> None:
     argv = harness.script("leak_build", LEAK_BUILD) + [str(harness.worktree), str(harness.runtime)]
@@ -132,11 +132,12 @@ def test_ac_001_5_admission_value_and_auth_never_on_disk_or_in_build_env(  # AC-
     assert outcome["disk"] == []
     assert outcome["env_hits"] == []
     assert "CASTLINE_WORKER_AUTH" not in outcome["env_names"]
-    assert "GH_TOKEN" not in outcome["env_names"]
+    # sdlc-foundry 6.0.0's build command reads GitHub only from GH_TOKEN: the claim's item token
+    assert outcome["gh_token"] == "item-token-1"
     assert "GITHUB_TOKEN" not in outcome["env_names"]
 
 
-def test_ac_001_5_secrets_never_logged(  # AC-001.5
+def test_ac_001_11_secrets_never_logged(  # AC-001.11
     harness: Any, capfd: pytest.CaptureFixture[str]
 ) -> None:
     fake = harness.control()
@@ -147,7 +148,7 @@ def test_ac_001_5_secrets_never_logged(  # AC-001.5
         assert secret not in text
 
 
-def test_ac_001_5_issue_text_comes_from_the_claim(  # AC-001.5
+def test_ac_001_11_issue_text_comes_from_the_claim(  # AC-001.11
     harness: Any, dns_log: list[str]
 ) -> None:
     argv = harness.script("leak_build", LEAK_BUILD) + [str(harness.worktree), str(harness.runtime)]
@@ -161,7 +162,7 @@ def test_ac_001_5_issue_text_comes_from_the_claim(  # AC-001.5
     assert {r.url.host for r in fake.requests} == {"castline-control"}
 
 
-def test_ac_001_5_issue_hash_mismatch_is_not_built(  # AC-001.5
+def test_ac_001_11_issue_hash_mismatch_is_not_built(  # AC-001.11
     harness: Any, claim_factory: Any
 ) -> None:
     marker = harness.tmp / "built"
@@ -173,7 +174,7 @@ def test_ac_001_5_issue_hash_mismatch_is_not_built(  # AC-001.5
     assert fake.outcomes == []
 
 
-def test_ac_001_5_claim_model_checks_issue_sha(claim_factory: Any) -> None:  # AC-001.5
+def test_ac_001_11_claim_model_checks_issue_sha(claim_factory: Any) -> None:  # AC-001.11
     from castline_worker.models import Claim
 
     good = Claim.model_validate(claim_factory())
@@ -184,7 +185,7 @@ def test_ac_001_5_claim_model_checks_issue_sha(claim_factory: Any) -> None:  # A
     assert "admission-secret-value" not in str(good.model_dump())
 
 
-def test_ac_001_5_token_files_are_private_and_replaced(harness: Any) -> None:  # AC-001.5
+def test_ac_001_11_token_files_are_private_and_replaced(harness: Any) -> None:  # AC-001.11
     from castline_worker.models import ItemToken
     from castline_worker.workspace import Workspace
 
