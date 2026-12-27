@@ -231,3 +231,23 @@ def test_build_env_carries_the_claims_item_token(
     env = make_ws(tmp_path).build_env(s, "item-token")
     assert env["GH_TOKEN"] == "item-token"
     assert "GITHUB_TOKEN" not in env
+
+
+def test_build_home_links_the_image_plugins(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    image = tmp_path / "image-claude"
+    (image / "plugins" / "cache").mkdir(parents=True)
+    (image / "settings.json").write_text('{"enabledPlugins": {"component@sdlc-foundry": true}}')
+    ws = Workspace(tmp_path / "wt", tmp_path / "rt", image_claude_dir=image)
+    env = ws.build_env(settings(monkeypatch))
+    claude = Path(env["HOME"]) / ".claude"
+    assert (claude / "plugins").resolve() == (image / "plugins").resolve()
+    assert "component@sdlc-foundry" in (claude / "settings.json").read_text()
+    ws.build_env(settings(monkeypatch))  # a second build in the same life keeps the link
+
+
+def test_build_home_without_image_plugins(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ws = Workspace(tmp_path / "wt", tmp_path / "rt", image_claude_dir=tmp_path / "none")
+    env = ws.build_env(settings(monkeypatch))
+    assert not (Path(env["HOME"]) / ".claude").exists()

@@ -44,6 +44,12 @@ def _remove_tree_contents(directory: Path) -> None:
         path.rmdir()
 
 
+# The sdlc-foundry plugins the image installed (docker/install-sdlc-foundry.sh, HOME=/app).
+# The build runs with HOME in the runtime dir, so its ~/.claude links them; without them
+# no slash command exists.
+IMAGE_CLAUDE_DIR = Path("/app/.claude")
+
+
 class Workspace:
     """Worktree and runtime directories of one worker, plus the git and build seams."""
 
@@ -52,10 +58,12 @@ class Workspace:
         worktree: Path,
         runtime: Path,
         clone_url: str | Callable[[str], str] = DEFAULT_CLONE_URL,
+        image_claude_dir: Path = IMAGE_CLAUDE_DIR,
     ) -> None:
         self.worktree = Path(worktree)
         self.runtime = Path(runtime)
         self._clone_url = clone_url
+        self._image_claude_dir = Path(image_claude_dir)
 
     # -- paths -------------------------------------------------------------------------------
     @property
@@ -204,6 +212,20 @@ class Workspace:
             raise CheckoutMismatch(f"HEAD {head} is not the resume commit {commit}")
 
     # -- build environment -------------------------------------------------------------------
+    def _link_plugins(self) -> None:
+        """Give the build's ~/.claude the image's plugins (read-only link) and its settings copy."""
+        source = self._image_claude_dir
+        if not (source / "plugins").is_dir():
+            return
+        claude = self.home / ".claude"
+        claude.mkdir(parents=True, exist_ok=True)
+        link = claude / "plugins"
+        if not link.is_symlink():
+            link.symlink_to(source / "plugins", target_is_directory=True)
+        settings_file = source / "settings.json"
+        if settings_file.is_file():
+            (claude / "settings.json").write_text(settings_file.read_text())
+
     def build_env(self, settings: Settings, gh_token: str | None = None) -> dict[str, str]:
         """Exactly the allowlist of design.md; nothing is inherited outside it.
 
@@ -211,6 +233,7 @@ class Workspace:
         reads GitHub only from GH_TOKEN (AC-001.11). Fresh tokens still go to the token files.
         """
         self.home.mkdir(parents=True, exist_ok=True)
+        self._link_plugins()
         env = {
             "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
             "LANG": os.environ.get("LANG", "C.UTF-8"),
