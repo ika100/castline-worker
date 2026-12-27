@@ -1,7 +1,7 @@
 ---
 spec_id: 001-worker-is-one-remote-dispatcher-slot
 title: Worker is one remote dispatcher slot that builds one claimed unit per container life, isolated, and reports back
-status: draft
+status: approved
 priority: P1
 shape: service-python
 parent: ika100/castline-gitops:001-m1-one-owner-s-server
@@ -304,3 +304,4 @@ adversarial cluster tests are castline-gitops's; this repo's tests cover what th
 - 2026-12-25 done
 - 2026-12-27 draft: amend: pass the item token as GH_TOKEN, sdlc-foundry 6.0.0 build-claim needs it
 - 2026-12-27 amend: AC-001.5 withdrawn, replaced by AC-001.11 (GH_TOKEN set to the item token minted at build start; refreshed tokens go to the token files only; GITHUB_TOKEN, CASTLINE_WORKER_AUTH and the admission value stay out of the build env); A1 to A3 added
+- 2026-12-27 approved; the old plan is plan.v2.md
