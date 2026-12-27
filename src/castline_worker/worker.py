@@ -39,6 +39,9 @@ CLAIM_IDLE_SECONDS = 15.0
 CLAIM_BACKOFF_SECONDS = (15.0, 30.0, 60.0)
 RETRY_SECONDS = 30.0
 CHECKS_SECONDS = 600.0
+# a report control did not take (control not up yet when the pod starts) is sent again soon,
+# so `castline check` right after the install sees every worker
+CHECKS_RETRY_SECONDS = 10.0
 LEASE_MARGIN = timedelta(minutes=5)
 TOKEN_REFRESH_BEFORE = timedelta(minutes=10)
 REFRESH_POLL_SECONDS = 1.0
@@ -285,8 +288,10 @@ class Worker:
     # -- checks --------------------------------------------------------------------------------
     def _checks_loop(self) -> None:
         while not self._done.is_set():
+            delay = CHECKS_SECONDS
             try:
                 self.control.post_checks(run_checks(self.settings))
-            except Exception as exc:  # retried at the next tick
+            except Exception as exc:  # retried soon
                 log.warning("checks_report_failed", error=type(exc).__name__)
-            self._nap(CHECKS_SECONDS)
+                delay = CHECKS_RETRY_SECONDS
+            self._nap(delay)
