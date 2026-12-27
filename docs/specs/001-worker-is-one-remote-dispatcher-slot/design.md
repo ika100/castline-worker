@@ -25,8 +25,15 @@ the system contract of plan `001-m1-one-owner-s-server` and provides no API of i
   the item token lives in `$CASTLINE_RUNTIME_DIR/gh/hosts.yml` (read by every `gh` call through
   `GH_CONFIG_DIR`) and `$CASTLINE_RUNTIME_DIR/gh-token` (read by a git credential helper set in
   `$CASTLINE_RUNTIME_DIR/gitconfig`, `GIT_CONFIG_GLOBAL`). Both mode 0600, replaced atomically
-  (write temp + `os.replace`), wiped with the worktree. `GH_TOKEN`/`GITHUB_TOKEN` are never set
-  in the build env, so a stale env value cannot win (AC-001.5).
+  (write temp + `os.replace`), wiped with the worktree. **Departure (2026-12-27, spec A1):**
+  sdlc-foundry 6.0.0's build command (spec 265, `cplat dispatch build-claim`) refuses to start
+  without `GH_TOKEN`/`GITHUB_TOKEN` (`unattended.env_missing`), so `GH_TOKEN` is set in the build
+  env to the item token minted at build start; refreshed tokens go only to the two files, so git
+  pushes use the fresh token for the whole build, while `gh` calls that read the env value can fail
+  after that token's 1-hour lifetime; such a build ends `unfinished` or without outcome and the next
+  slot resumes from the last pushed checkpoint (AC-001.2). `GITHUB_TOKEN` is never set. The
+  departure is lifted, and `GH_TOKEN` leaves the build env again, once sdlc-foundry lets a remote
+  slot read the refreshed credential (AC-001.11).
 - **Lease guard polls an injected clock.** The guard checks `clock.now() >= lease_expires_at - 5 min`
   at least once per second; tests advance a fake clock instead of waiting (AC-001.2).
 - **Startup isolation guard.** Before anything else the worker checks uid != 0, no service-account
@@ -179,7 +186,8 @@ group, 20 s grace, SIGKILL. `stdout` is read whole into memory; it must parse as
 Build environment (allowlist, nothing else; AC-001.10): `PATH`, `LANG`, `HOME=$CASTLINE_RUNTIME_DIR/home`,
 `HTTPS_PROXY`, `HTTP_PROXY` (= `HTTPS_PROXY`), `NO_PROXY`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`,
 the one Claude credential variable of the auth mode, `GH_CONFIG_DIR`, `GIT_CONFIG_GLOBAL`,
-`GIT_TERMINAL_PROMPT=0`.
+`GIT_TERMINAL_PROMPT=0`, `GH_TOKEN` (= the item token minted at build start, never updated during
+the build; AC-001.11). Never `GITHUB_TOKEN`, `CASTLINE_WORKER_AUTH` or the admission value.
 
 ### Workspace (`workspace.py`)
 
