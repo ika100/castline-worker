@@ -15,8 +15,18 @@ ADMISSION_MAX = 4096
 
 
 class IssueText(BaseModel):
-    text: str
+    """The claim's frozen issue (spec 265 `claim_docs`): sha256 of `title + "\\n" + body`."""
+
+    model_config = ConfigDict(extra="allow")
+
+    number: int | None = None
+    title: str
+    body: str
     sha256: str
+
+    @property
+    def text(self) -> str:
+        return self.title + "\n" + self.body
 
 
 class Claim(BaseModel):
@@ -26,7 +36,7 @@ class Claim(BaseModel):
 
     schema_: Literal[1] = Field(alias="schema")
     claim_id: str
-    item_id: str
+    item: str
     repo: str
     branch: str
     admission_value: SecretStr = Field(max_length=ADMISSION_MAX)
@@ -34,6 +44,11 @@ class Claim(BaseModel):
     resume: bool = False
     resume_commit: str | None = None
     issue: IssueText | None = None
+
+    @property
+    def item_id(self) -> str:
+        """The dispatcher's item (`#12`, `spec 007`), as `cplat needs --json` names it."""
+        return self.item
 
     def issue_ok(self) -> bool:
         """True when there is no issue text or its sha256 matches (constant-time compare)."""
