@@ -74,7 +74,7 @@ def make_claim(
     doc: dict[str, Any] = {
         "schema": 1,
         "claim_id": "claim-1",
-        "item_id": "owner/repo#12",
+        "item": "#12",
         "repo": "owner/repo",
         "branch": branch,
         "admission_value": ADMISSION,
@@ -83,8 +83,9 @@ def make_claim(
         "resume_commit": resume_commit,
     }
     if issue_text is not None:
-        sha = issue_sha or hashlib.sha256(issue_text.encode("utf-8")).hexdigest()
-        doc["issue"] = {"text": issue_text, "sha256": sha}
+        # spec 265 claim_docs: the frozen title and body, sha256 of `title + "\n" + body`
+        sha = issue_sha or hashlib.sha256(("Issue\n" + issue_text).encode("utf-8")).hexdigest()
+        doc["issue"] = {"number": 12, "title": "Issue", "body": issue_text, "sha256": sha}
     return doc
 
 

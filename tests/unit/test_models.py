@@ -17,13 +17,18 @@ def _doc(**over: Any) -> dict[str, Any]:
     doc: dict[str, Any] = {
         "schema": 1,
         "claim_id": "c1",
-        "item_id": "o/r#1",
+        "item": "o/r#1",
         "repo": "o/r",
         "branch": "unit/1",
         "admission_value": SECRET,
         "lease_expires_at": "2030-01-01T00:00:00+00:00",
         "extra_field": 5,
-        "issue": {"text": text, "sha256": hashlib.sha256(text.encode()).hexdigest()},
+        "issue": {
+            "number": 1,
+            "title": "T",
+            "body": text,
+            "sha256": hashlib.sha256(("T\n" + text).encode()).hexdigest(),
+        },
     }
     doc.update(over)
     return doc
@@ -41,7 +46,8 @@ def test_claim_without_issue_is_ok() -> None:
 
 
 def test_issue_hash_mismatch() -> None:
-    assert not Claim.model_validate(_doc(issue={"text": "x", "sha256": "0" * 64})).issue_ok()
+    bad = {"title": "T", "body": "x", "sha256": "0" * 64}
+    assert not Claim.model_validate(_doc(issue=bad)).issue_ok()
 
 
 def test_claim_rejects_naive_lease_and_long_admission() -> None:

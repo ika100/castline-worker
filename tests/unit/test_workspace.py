@@ -69,7 +69,7 @@ def make_claim(**over: object) -> Claim:
     doc: dict[str, object] = {
         "schema": 1,
         "claim_id": "c1",
-        "item_id": "i1",
+        "item": "i1",
         "repo": "owner/repo",
         "branch": "unit/new",
         "admission_value": "adm",
