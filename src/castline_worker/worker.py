@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 
 import structlog
 
-from castline_worker import isolation
+from castline_worker import fake_model, isolation
 from castline_worker.checks import run_checks
 from castline_worker.clock import Clock, SystemClock
 from castline_worker.config import Settings
@@ -127,6 +127,7 @@ class Worker:
                 log.error("isolation_violation", violation=line)
             self._exit(1)
             return
+        fake_model.announce(self.settings)
         code = 1
         try:
             try:
@@ -169,7 +170,7 @@ class Worker:
             result = run_build(
                 claimed.raw,
                 claim,
-                self.workspace.build_env(self.settings),
+                fake_model.build_env(self.settings, claim, self.workspace.build_env(self.settings)),
                 cwd,
                 _AbortClock(self.clock, self._abort),
                 argv=BUILD_ARGV if self._argv is None else self._argv,

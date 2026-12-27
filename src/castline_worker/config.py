@@ -38,6 +38,13 @@ class Settings(BaseSettings):
         default=Path("/tmp/castline/runtime"),  # noqa: S108  # nosec B108 - overridable default
         validation_alias="CASTLINE_RUNTIME_DIR",
     )
+    # Test-only (install e2e): a fake `claude` replaces the model for the build command, honoured
+    # only when CASTLINE_FAKE_MODEL_ACK names the claim's repo (castline_worker.fake_model).
+    fake_model: bool = Field(default=False, validation_alias="CASTLINE_FAKE_MODEL")
+    fake_model_ack: str | None = Field(default=None, validation_alias="CASTLINE_FAKE_MODEL_ACK")
+    fake_model_dir: Path = Field(
+        default=Path("/app/fake-model"), validation_alias="CASTLINE_FAKE_MODEL_DIR"
+    )
     sdlc_foundry_version_file: Path = Field(
         default=Path("/app/sdlc-foundry.version"),
         validation_alias="CASTLINE_SDLC_FOUNDRY_VERSION_FILE",
