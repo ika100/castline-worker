@@ -95,3 +95,34 @@ def test_violation_exits_one_before_any_control_call(
     assert exits == [1]
     assert control.claims == 0
     assert not worker.ready.is_set()
+
+
+def test_a_checks_report_control_did_not_take_is_sent_again_soon(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(worker_module, "run_checks", lambda _settings: object())
+    calls: list[str] = []
+    naps: list[float] = []
+
+    class FlakyControl(IdleControl):
+        def post_checks(self, report: object) -> None:
+            calls.append("post")
+            if len(calls) == 1:
+                raise worker_module.ControlUnavailable("checks: ConnectError")
+
+    def nap(seconds: float) -> None:
+        naps.append(seconds)
+        if len(naps) >= 2:
+            worker.terminate()
+
+    worker = Worker(
+        settings=settings,
+        control=FlakyControl(),  # type: ignore[arg-type]
+        workspace=Workspace(tmp_path / "wt", tmp_path / "rt"),
+        exit=lambda _code: None,
+        sleep=nap,
+    )
+    worker._checks_loop()
+    assert calls == ["post", "post"]
+    assert naps == [worker_module.CHECKS_RETRY_SECONDS, worker_module.CHECKS_SECONDS]
+    assert worker_module.CHECKS_RETRY_SECONDS <= 15
