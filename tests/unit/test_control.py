@@ -20,7 +20,7 @@ NOW = datetime(2026, 12, 24, 12, 0, tzinfo=UTC)
 CLAIM_DOC: dict[str, Any] = {
     "schema": 1,
     "claim_id": "a/b c",
-    "item_id": "o/r#1",
+    "item": "o/r#1",
     "repo": "o/r",
     "branch": "unit/1",
     "admission_value": ADMISSION,

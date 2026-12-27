@@ -38,7 +38,7 @@ def make_claim(lease_minutes: float) -> tuple[bytes, Claim]:
     doc: dict[str, Any] = {
         "schema": 1,
         "claim_id": "c1",
-        "item_id": "o/r#1",
+        "item": "o/r#1",
         "repo": "o/r",
         "branch": "unit/1",
         "admission_value": SECRET,
