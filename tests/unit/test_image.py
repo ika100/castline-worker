@@ -42,3 +42,16 @@ def test_runtime_has_git_and_the_claude_cli() -> None:
     assert any("@anthropic-ai/claude-code@" in ln for ln in lines)
     assert any(ln.startswith("EXPOSE 8080") for ln in lines)
     assert any(ln.startswith("HEALTHCHECK") for ln in lines)
+
+
+def test_runtime_has_gh_for_the_build_command() -> None:
+    lines = _lines()
+    assert any(ln.startswith("COPY --from=gh-cli") and "/usr/local/bin/gh" in ln for ln in lines)
+
+
+def test_fake_model_is_shipped_off_path() -> None:
+    lines = _lines()
+    copy = [ln for ln in lines if ln.startswith("COPY") and "docker/fake-model/claude" in ln]
+    assert copy and copy[0].endswith("/app/fake-model/claude")
+    env = " ".join(ln for ln in lines if ln.upper().startswith("ENV "))
+    assert "fake-model" not in env

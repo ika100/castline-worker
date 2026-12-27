@@ -20,6 +20,16 @@ ARG CLAUDE_CODE_VERSION=2.1.311
 RUN npm install -g --include=optional --prefix /opt/claude "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" && npm cache clean --force
 
 
+# gh: the pinned release's build command needs it (`cplat pr open`, and build-claim asks GitHub for
+# the unit's pull request); from GitHub's apt repo like castline-control, one static binary copied over.
+FROM debian:bookworm-slim AS gh-cli
+ARG GH_VERSION_GLOB="2.*"
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+    && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /usr/share/keyrings/githubcli-archive-keyring.gpg \
+    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
+    && apt-get update && apt-get install -y --no-install-recommends "gh=${GH_VERSION_GLOB}" \
+    && rm -rf /var/lib/apt/lists/*
+
 FROM python:3.12-slim AS runtime
 # Links the GHCR package to this repository, so CI's GITHUB_TOKEN can push to it (no manual "Manage Actions access" step).
 LABEL org.opencontainers.image.source="https://github.com/ika100/castline-worker" \
@@ -42,6 +52,12 @@ COPY --from=builder --chown=app:app /app/src /app/src
 COPY --from=claude-cli /usr/local/bin/node /usr/local/bin/node
 COPY --from=claude-cli /opt/claude /opt/claude
 RUN ln -s /opt/claude/bin/claude /usr/local/bin/claude
+
+COPY --from=gh-cli /usr/bin/gh /usr/local/bin/gh
+
+# Test-only fake model (castline_worker.fake_model): not on PATH; the worker puts this directory
+# first on the build command's PATH only when CASTLINE_FAKE_MODEL=1 and its ACK names the claim's repo.
+COPY --chmod=755 docker/fake-model/claude /app/fake-model/claude
 
 # cplat runs its platform scripts through uv: the same binary the builder stage installed.
 COPY --from=builder /usr/local/bin/uv /usr/local/bin/uv
