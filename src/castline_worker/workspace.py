@@ -204,8 +204,12 @@ class Workspace:
             raise CheckoutMismatch(f"HEAD {head} is not the resume commit {commit}")
 
     # -- build environment -------------------------------------------------------------------
-    def build_env(self, settings: Settings) -> dict[str, str]:
-        """Exactly the allowlist of design.md; nothing is inherited outside it."""
+    def build_env(self, settings: Settings, gh_token: str | None = None) -> dict[str, str]:
+        """Exactly the allowlist of design.md; nothing is inherited outside it.
+
+        `gh_token` is the claim's item token at build start: sdlc-foundry 6.0.0's build command
+        reads GitHub only from GH_TOKEN (AC-001.11). Fresh tokens still go to the token files.
+        """
         self.home.mkdir(parents=True, exist_ok=True)
         env = {
             "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
@@ -227,4 +231,6 @@ class Workspace:
                 else ("CLAUDE_CODE_OAUTH_TOKEN")
             )
             env[name] = credential.get_secret_value()
+        if gh_token:
+            env["GH_TOKEN"] = gh_token
         return env

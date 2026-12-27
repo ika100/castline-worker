@@ -158,7 +158,8 @@ class Worker:
         claim = claimed.claim
         log.info("claim_received", claim_id=claim.claim_id, item_id=claim.item_id)
         self._validate(claim)
-        self._token = self._first_token(claim)
+        first = self._first_token(claim)
+        self._token = first
         refresher = threading.Thread(target=self._refresh_loop, args=(claim,), daemon=True)
         refresher.start()
         try:
@@ -170,7 +171,11 @@ class Worker:
             result = run_build(
                 claimed.raw,
                 claim,
-                fake_model.build_env(self.settings, claim, self.workspace.build_env(self.settings)),
+                fake_model.build_env(
+                    self.settings,
+                    claim,
+                    self.workspace.build_env(self.settings, first.token),
+                ),
                 cwd,
                 _AbortClock(self.clock, self._abort),
                 argv=BUILD_ARGV if self._argv is None else self._argv,
