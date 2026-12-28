@@ -250,4 +250,16 @@ def test_build_home_links_the_image_plugins(
 def test_build_home_without_image_plugins(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ws = Workspace(tmp_path / "wt", tmp_path / "rt", image_claude_dir=tmp_path / "none")
     env = ws.build_env(settings(monkeypatch))
-    assert not (Path(env["HOME"]) / ".claude").exists()
+    assert not (Path(env["HOME"]) / ".claude").is_dir()
+
+
+def test_build_home_trusts_the_runtime_dir_and_worktree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    ws = Workspace(tmp_path / "wt", tmp_path / "rt", image_claude_dir=tmp_path / "none")
+    env = ws.build_env(settings(monkeypatch))
+    doc = json.loads((Path(env["HOME"]) / ".claude.json").read_text())
+    for path in (tmp_path / "rt", tmp_path / "wt"):
+        assert doc["projects"][str(path)]["hasTrustDialogAccepted"] is True
