@@ -10,6 +10,7 @@ import subprocess  # noqa: S404  # nosec B404 - fixed argv, no shell
 from collections.abc import Callable
 from pathlib import Path
 
+from castline_worker import nix_seed
 from castline_worker.config import Settings
 from castline_worker.models import Claim, ItemToken
 
@@ -245,6 +246,7 @@ class Workspace:
         self.home.mkdir(parents=True, exist_ok=True)
         self._link_plugins()
         self._trust_build_dirs()
+        nix_seed.copy_home_cache(self.home)
         env = {
             "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
             "LANG": os.environ.get("LANG", "C.UTF-8"),
