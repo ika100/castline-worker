@@ -59,9 +59,16 @@ RUN curl -fsSL "https://releases.nixos.org/nix/nix-${NIX_VERSION}/install" -o /t
     && rm /tmp/install-nix
 ENV PATH="/app/.nix-profile/bin:$PATH"
 COPY --chown=app:app docker/devbox-seed /app/devbox-seed
-RUN cd /app/devbox-seed && devbox install && devbox run ok \
+# Nix resolves devbox's own release tag through GitHub's anonymous API, which is rate-limited per IP (CI
+# runners share theirs): retry, and keep the answer (tarball-ttl) so a pod never asks. The run after the
+# garbage collection starts without .devbox, so the store and the fetch cache end up holding everything
+# a fresh clone needs; without it each unit downloads about 1.8 GB of sources again.
+RUN mkdir -p /app/.config/nix && echo "tarball-ttl = 315360000" > /app/.config/nix/nix.conf
+RUN cd /app/devbox-seed \
+    && n=0 && until devbox run ok; do n=$((n+1)); [ "$n" -lt 8 ] || exit 1; echo "devbox: try $n failed, again in 60 s"; sleep 60; done \
     && nix-collect-garbage -d >/dev/null 2>&1 \
-    && devbox run ok \
+    && rm -rf .devbox .venv \
+    && n=0 && until devbox run ok; do n=$((n+1)); [ "$n" -lt 8 ] || exit 1; echo "devbox: try $n failed, again in 60 s"; sleep 60; done \
     && mkdir -p /app/nix-bin && ln -s "$(readlink -f /app/.nix-profile/bin)"/* /app/nix-bin/ \
     && du -sh /nix/store
 
@@ -101,6 +108,7 @@ COPY --chmod=755 docker/fake-model/claude /app/fake-model/claude
 COPY --from=nix /usr/local/bin/devbox /usr/local/bin/devbox
 COPY --from=nix --chown=10001:10001 /nix /opt/nix-seed
 COPY --from=nix --chown=10001:10001 /app/.cache /opt/nix-home-seed/.cache
+COPY --from=nix --chown=10001:10001 /app/.config/nix /opt/nix-home-seed/.config/nix
 COPY --from=nix /app/nix-bin/ /usr/local/bin/
 RUN mkdir -m 0755 /nix && chown 10001:10001 /nix
 

@@ -46,8 +46,8 @@ def seed(nix: Path = NIX, source: Path = SEED) -> Status:
 
 
 def copy_home_cache(home: Path, source: Path = HOME_SEED) -> None:
-    """Give a build home the image's Nix fetch cache, so devbox does not fetch nixpkgs again."""
-    cache = source / ".cache"
-    if not cache.is_dir() or (home / ".cache" / "nix").exists():
+    """Give a build home the image's Nix fetch cache and nix.conf (which keeps the cache valid),
+    so devbox downloads neither nixpkgs nor its own flake again."""
+    if not (source / ".cache").is_dir() or (home / ".cache" / "nix").exists():
         return
-    shutil.copytree(cache, home / ".cache", symlinks=True, dirs_exist_ok=True)
+    shutil.copytree(source, home, symlinks=True, dirs_exist_ok=True)

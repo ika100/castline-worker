@@ -50,10 +50,13 @@ def test_home_cache_is_copied_once(tmp_path: Path) -> None:
     source = tmp_path / "home-seed"
     (source / ".cache" / "nix").mkdir(parents=True)
     (source / ".cache" / "nix" / "fetcher.sqlite").write_text("db")
+    (source / ".config" / "nix").mkdir(parents=True)
+    (source / ".config" / "nix" / "nix.conf").write_text("tarball-ttl = 1")
     home = tmp_path / "home"
     home.mkdir()
     nix_seed.copy_home_cache(home, source)
     assert (home / ".cache" / "nix" / "fetcher.sqlite").read_text() == "db"
+    assert (home / ".config" / "nix" / "nix.conf").read_text() == "tarball-ttl = 1"
     (home / ".cache" / "nix" / "fetcher.sqlite").write_text("changed")
     nix_seed.copy_home_cache(home, source)
     assert (home / ".cache" / "nix" / "fetcher.sqlite").read_text() == "changed"
