@@ -41,7 +41,10 @@ ARG NIX_INSTALL_SHA256=46b8d7165dceb471f4346366b3a93f1009407b99729b843b8664918f4
 ARG DEVBOX_VERSION=0.23.2
 ARG DEVBOX_SHA256_AMD64=79ad11e308b71f2fc454892771f2288fe40638c683fa3cd20a46be75669ca03a
 ARG DEVBOX_SHA256_ARM64=d9f8674323346cbdf23e93cc91da93fe778816b216bd74e1113b956accf45b13
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl xz-utils git \
+# The commit of devbox's release tag (git ls-remote, the ^{} line) and that commit's tree.
+ARG DEVBOX_COMMIT=39b4e4f84b695abfa3d3a81a62474cbc2ff6cc3d
+ARG DEVBOX_TREE=255b1ce516049ef4dd4fbe951863dc10e07593f7
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl xz-utils git sqlite3 \
     && rm -rf /var/lib/apt/lists/*
 RUN groupadd -r -g 10001 app && useradd -r -u 10001 -g app -d /app -m -s /bin/bash app \
     && mkdir -m 0755 /nix && chown app:app /nix
@@ -59,16 +62,18 @@ RUN curl -fsSL "https://releases.nixos.org/nix/nix-${NIX_VERSION}/install" -o /t
     && rm /tmp/install-nix
 ENV PATH="/app/.nix-profile/bin:$PATH"
 COPY --chown=app:app docker/devbox-seed /app/devbox-seed
-# Nix resolves devbox's own release tag through GitHub's anonymous API, which is rate-limited per IP (CI
-# runners share theirs): retry, and keep the answer (tarball-ttl) so a pod never asks. The run after the
-# garbage collection starts without .devbox, so the store and the fetch cache end up holding everything
-# a fresh clone needs; without it each unit downloads about 1.8 GB of sources again.
+COPY --chmod=755 docker/pin-devbox-ref.sh /usr/local/bin/pin-devbox-ref.sh
+# The tag's commit is pinned, not asked from GitHub's rate-limited API; tarball-ttl keeps that answer valid
+# in the pod. The garbage collection removes the answer and the nixpkgs sources, so pin and run once more
+# without .devbox: the store and the fetch cache then hold everything a fresh clone needs. Without that
+# each unit downloads about 1.8 GB of sources again.
 RUN mkdir -p /app/.config/nix && echo "tarball-ttl = 315360000" > /app/.config/nix/nix.conf
 RUN cd /app/devbox-seed \
-    && n=0 && until devbox run ok; do n=$((n+1)); [ "$n" -lt 8 ] || exit 1; echo "devbox: try $n failed, again in 60 s"; sleep 60; done \
+    && pin="pin-devbox-ref.sh $DEVBOX_VERSION $DEVBOX_COMMIT $DEVBOX_TREE" \
+    && $pin && devbox run ok \
     && nix-collect-garbage -d >/dev/null 2>&1 \
     && rm -rf .devbox .venv \
-    && n=0 && until devbox run ok; do n=$((n+1)); [ "$n" -lt 8 ] || exit 1; echo "devbox: try $n failed, again in 60 s"; sleep 60; done \
+    && $pin && devbox run ok \
     && mkdir -p /app/nix-bin && ln -s "$(readlink -f /app/.nix-profile/bin)"/* /app/nix-bin/ \
     && du -sh /nix/store
 

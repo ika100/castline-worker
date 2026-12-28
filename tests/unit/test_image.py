@@ -65,5 +65,8 @@ def test_runtime_has_devbox_and_the_nix_seed() -> None:
     assert any("DEVBOX_VERSION=" in ln for ln in lines)
     assert any("NIX_VERSION=" in ln for ln in lines)
     assert sum("sha256sum -c" in ln for ln in lines) >= 2  # both downloads are verified
+    # the release tag's commit is pinned: the build never asks GitHub's rate-limited API for it
+    assert any(re.fullmatch(r"ARG DEVBOX_COMMIT=[0-9a-f]{40}", ln) for ln in lines)
+    assert any("pin-devbox-ref.sh $DEVBOX_VERSION" in ln for ln in lines)
     seed = ROOT / "docker" / "devbox-seed"
     assert (seed / "devbox.json").is_file() and (seed / "devbox.lock").is_file()

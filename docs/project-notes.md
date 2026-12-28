@@ -21,6 +21,10 @@ slot of a pinned sdlc-foundry release, so the runtime image carries more than th
   `nix_not_writable` and `devbox run` fails. devbox asks `cache.nixos.org` about every package on every run, so the
   worker allowlist needs it. A line repo whose devbox.lock differs from the seed's downloads the difference from there
   and from GitHub.
+  A new devbox version also needs `DEVBOX_COMMIT` and `DEVBOX_TREE` (the release tag's commit and its tree):
+  `docker/pin-devbox-ref.sh` puts them into Nix's fetch cache, because the tag lookup goes through GitHub's anonymous
+  API and shared CI runners are over its limit. A new Nix version may change that cache's format; to check, build with
+  `--add-host api.github.com:127.0.0.1`.
 
 What a `/platform:update` of the Dockerfile must keep:
 
