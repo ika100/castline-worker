@@ -30,6 +30,54 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && apt-get update && apt-get install -y --no-install-recommends "gh=${GH_VERSION_GLOB}" \
     && rm -rf /var/lib/apt/lists/*
 
+# devbox + single-user Nix with the platform template's toolchain (sdlc-foundry's `cplat quiet` runs
+# `devbox run <script>`). The store is garbage-collected to what the seed project needs and copied into
+# the runtime image at /opt/nix-seed; the worker copies it into the pod's writable /nix volume at start.
+FROM debian:bookworm-slim AS nix
+# Change a version together with its checksums: devbox's from the GitHub release assets, Nix's from
+# releases.nixos.org/nix/nix-<version>/install.sha256 (that script checks the tarball it downloads).
+ARG NIX_VERSION=2.28.3
+ARG NIX_INSTALL_SHA256=46b8d7165dceb471f4346366b3a93f1009407b99729b843b8664918f4cc800a0
+ARG DEVBOX_VERSION=0.23.2
+ARG DEVBOX_SHA256_AMD64=79ad11e308b71f2fc454892771f2288fe40638c683fa3cd20a46be75669ca03a
+ARG DEVBOX_SHA256_ARM64=d9f8674323346cbdf23e93cc91da93fe778816b216bd74e1113b956accf45b13
+# The commit of devbox's release tag (git ls-remote, the ^{} line) and that commit's tree.
+ARG DEVBOX_COMMIT=39b4e4f84b695abfa3d3a81a62474cbc2ff6cc3d
+ARG DEVBOX_TREE=255b1ce516049ef4dd4fbe951863dc10e07593f7
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl xz-utils git sqlite3 \
+    && rm -rf /var/lib/apt/lists/*
+RUN groupadd -r -g 10001 app && useradd -r -u 10001 -g app -d /app -m -s /bin/bash app \
+    && mkdir -m 0755 /nix && chown app:app /nix
+RUN arch="$(dpkg --print-architecture)" \
+    && case "$arch" in amd64) sum="$DEVBOX_SHA256_AMD64" ;; arm64) sum="$DEVBOX_SHA256_ARM64" ;; *) exit 1 ;; esac \
+    && curl -fsSL "https://github.com/jetify-com/devbox/releases/download/${DEVBOX_VERSION}/devbox_${DEVBOX_VERSION}_linux_${arch}.tar.gz" -o /tmp/devbox.tar.gz \
+    && echo "$sum  /tmp/devbox.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/devbox.tar.gz -C /usr/local/bin devbox && rm /tmp/devbox.tar.gz \
+    && devbox version
+USER app
+ENV USER=app HOME=/app
+RUN curl -fsSL "https://releases.nixos.org/nix/nix-${NIX_VERSION}/install" -o /tmp/install-nix \
+    && echo "$NIX_INSTALL_SHA256  /tmp/install-nix" | sha256sum -c - \
+    && sh /tmp/install-nix --no-daemon --no-channel-add --no-modify-profile \
+    && rm /tmp/install-nix
+ENV PATH="/app/.nix-profile/bin:$PATH"
+COPY --chown=app:app docker/devbox-seed /app/devbox-seed
+COPY --chmod=755 docker/pin-devbox-ref.sh /usr/local/bin/pin-devbox-ref.sh
+# The tag's commit is pinned, not asked from GitHub's rate-limited API; tarball-ttl keeps that answer valid
+# in the pod. The garbage collection removes the answer and the nixpkgs sources, so pin and run once more
+# without .devbox: the store and the fetch cache then hold everything a fresh clone needs. Without that
+# each unit downloads about 1.8 GB of sources again.
+RUN mkdir -p /app/.config/nix && echo "tarball-ttl = 315360000" > /app/.config/nix/nix.conf
+RUN cd /app/devbox-seed \
+    && pin="pin-devbox-ref.sh $DEVBOX_VERSION $DEVBOX_COMMIT $DEVBOX_TREE" \
+    && $pin && devbox run ok \
+    && nix-collect-garbage -d >/dev/null 2>&1 \
+    && rm -rf .devbox .venv \
+    && $pin && devbox run ok \
+    && mkdir -p /app/nix-bin && ln -s "$(readlink -f /app/.nix-profile/bin)"/* /app/nix-bin/ \
+    && du -sh /nix/store
+
+
 FROM python:3.12-slim AS runtime
 # Links the GHCR package to this repository, so CI's GITHUB_TOKEN can push to it (no manual "Manage Actions access" step).
 LABEL org.opencontainers.image.source="https://github.com/ika100/castline-worker" \
@@ -58,6 +106,16 @@ COPY --from=gh-cli /usr/bin/gh /usr/local/bin/gh
 # Test-only fake model (castline_worker.fake_model): not on PATH; the worker puts this directory
 # first on the build command's PATH only when CASTLINE_FAKE_MODEL=1 and its ACK names the claim's repo.
 COPY --chmod=755 docker/fake-model/claude /app/fake-model/claude
+
+# devbox and the seed Nix store (see the nix stage). /nix is an empty mount point here: the pod mounts a
+# writable volume on it, which the worker fills from /opt/nix-seed (castline_worker.nix_seed). The nix
+# binaries are links into the store, so they resolve once /nix is filled.
+COPY --from=nix /usr/local/bin/devbox /usr/local/bin/devbox
+COPY --from=nix --chown=10001:10001 /nix /opt/nix-seed
+COPY --from=nix --chown=10001:10001 /app/.cache /opt/nix-home-seed/.cache
+COPY --from=nix --chown=10001:10001 /app/.config/nix /opt/nix-home-seed/.config/nix
+COPY --from=nix /app/nix-bin/ /usr/local/bin/
+RUN mkdir -m 0755 /nix && chown 10001:10001 /nix
 
 # cplat runs its platform scripts through uv: the same binary the builder stage installed.
 COPY --from=builder /usr/local/bin/uv /usr/local/bin/uv

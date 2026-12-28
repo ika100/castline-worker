@@ -1,0 +1,18 @@
+{
+  "$schema": "https://raw.githubusercontent.com/jetify-com/devbox/0.16.0/.schema/devbox.schema.json",
+  "packages": [
+    "python@3.12",
+    "uv@latest",
+    "ruff@0.16.10",
+    "mypy@2.1.0",
+    "pip-audit@2.10.1",
+    "detect-secrets@1.5.0",
+    "git@latest",
+    "gh@latest"
+  ],
+  "shell": {
+    "scripts": {
+      "ok": "python --version && ruff --version && uv --version && mypy --version"
+    }
+  }
+}

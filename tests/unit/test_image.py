@@ -55,3 +55,18 @@ def test_fake_model_is_shipped_off_path() -> None:
     assert copy and copy[0].endswith("/app/fake-model/claude")
     env = " ".join(ln for ln in lines if ln.upper().startswith("ENV "))
     assert "fake-model" not in env
+
+
+def test_runtime_has_devbox_and_the_nix_seed() -> None:
+    lines = _lines()
+    nix_copies = [ln for ln in lines if ln.startswith("COPY --from=nix")]
+    assert any(ln.endswith("/usr/local/bin/devbox") for ln in nix_copies)
+    assert any(ln.startswith("COPY --from=nix") and ln.endswith("/opt/nix-seed") for ln in lines)
+    assert any("DEVBOX_VERSION=" in ln for ln in lines)
+    assert any("NIX_VERSION=" in ln for ln in lines)
+    assert sum("sha256sum -c" in ln for ln in lines) >= 2  # both downloads are verified
+    # the release tag's commit is pinned: the build never asks GitHub's rate-limited API for it
+    assert any(re.fullmatch(r"ARG DEVBOX_COMMIT=[0-9a-f]{40}", ln) for ln in lines)
+    assert any("pin-devbox-ref.sh $DEVBOX_VERSION" in ln for ln in lines)
+    seed = ROOT / "docker" / "devbox-seed"
+    assert (seed / "devbox.json").is_file() and (seed / "devbox.lock").is_file()

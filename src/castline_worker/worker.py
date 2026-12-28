@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 
 import structlog
 
-from castline_worker import fake_model, isolation
+from castline_worker import fake_model, isolation, nix_seed
 from castline_worker.checks import run_checks
 from castline_worker.clock import Clock, SystemClock
 from castline_worker.config import Settings
@@ -132,6 +132,7 @@ class Worker:
         try:
             try:
                 self.workspace.wipe()
+                nix_seed.seed()
                 threading.Thread(target=self._checks_loop, daemon=True).start()
                 code = self._life()
             except _End as end:
