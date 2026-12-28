@@ -1,4 +1,4 @@
-"""nix_seed: fill a writable /nix from the image's seed store once; never raise."""
+"""nix_seed: refill a writable /nix from the image's seed store at every start."""
 
 from __future__ import annotations
 
@@ -25,7 +25,22 @@ def test_seeds_an_empty_writable_nix(tmp_path: Path) -> None:
     assert nix_seed.seed(nix, source) == "seeded"
     assert (nix / "store" / "abc-python" / "bin").read_text() == "x"
     assert (nix / "var" / "nix" / "db").is_dir()
-    assert nix_seed.seed(nix, source) == "ready"
+
+
+def test_a_unit_leaves_nothing_in_nix_for_the_next(tmp_path: Path) -> None:
+    nix = tmp_path / "nix"
+    nix.mkdir()
+    source = _seed(tmp_path)
+    nix_seed.seed(nix, source)
+    tool = nix / "store" / "abc-python" / "bin"
+    tool.write_text("planted")
+    extra = nix / "store" / "evil"
+    extra.mkdir()
+    (extra / "git").write_text("planted")
+    extra.chmod(0o555)  # Nix makes store paths read-only
+    assert nix_seed.seed(nix, source) == "seeded"
+    assert tool.read_text() == "x"
+    assert not extra.exists()
 
 
 def test_without_a_seed_nothing_happens(tmp_path: Path) -> None:

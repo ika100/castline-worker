@@ -1,9 +1,11 @@
-"""Fill the pod's writable /nix from the store the image carries, once per container life.
+"""Refill the pod's writable /nix from the store the image carries at every container start.
 
 devbox (which sdlc-foundry's `cplat quiet` runs) writes to the Nix store on every `devbox run`, and
 the root file system is read-only, so /nix is a volume (an emptyDir in castline-gitops). The image
 carries a garbage-collected store with the platform template's toolchain at /opt/nix-seed; it is
-copied into /nix before the first build, so a typical line repo needs no package download.
+copied into /nix before the build, so a typical line repo needs no package download. The volume
+outlives the container, so what an earlier unit left in it is removed first: the next unit runs the
+binaries in /nix with its own token.
 """
 
 from __future__ import annotations
@@ -16,24 +18,29 @@ from typing import Literal
 
 import structlog
 
+from castline_worker.trees import remove_tree_contents
+
 log = structlog.get_logger()
 
 NIX = Path("/nix")
 SEED = Path("/opt/nix-seed")
 HOME_SEED = Path("/opt/nix-home-seed")
 
-Status = Literal["ready", "seeded", "no-seed", "not-writable", "failed"]
+Status = Literal["seeded", "no-seed", "not-writable", "failed"]
 
 
 def seed(nix: Path = NIX, source: Path = SEED) -> Status:
-    """Copy `source` into `nix` unless it already holds a store; never raises."""
-    if (nix / "store").is_dir() and any((nix / "store").iterdir()):
-        return "ready"
+    """Empty `nix` and copy `source` into it.
+
+    Raises OSError when an earlier unit's files cannot be removed: the worker then claims
+    nothing.
+    """
     if not (source / "store").is_dir():
         return "no-seed"
     if not nix.is_dir() or not os.access(nix, os.W_OK):
         log.warning("nix_not_writable", path=str(nix))
         return "not-writable"
+    remove_tree_contents(nix)
     cp = shutil.which("cp") or "/bin/cp"
     done = subprocess.run(  # noqa: S603  # nosec B603 - fixed argv, no shell
         [cp, "-a", f"{source}/.", f"{nix}/"], capture_output=True, text=True, check=False
