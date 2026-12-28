@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import shlex
-import stat
 import subprocess  # noqa: S404  # nosec B404 - fixed argv, no shell
 from collections.abc import Callable
 from pathlib import Path
@@ -13,6 +12,7 @@ from pathlib import Path
 from castline_worker import nix_seed
 from castline_worker.config import Settings
 from castline_worker.models import Claim, ItemToken
+from castline_worker.trees import remove_tree_contents
 
 DEFAULT_CLONE_URL = "https://github.com/{repo}.git"
 _GIT_TIMEOUT_S = 600
@@ -26,24 +26,6 @@ class CheckoutError(RuntimeError):
 
 class CheckoutMismatch(CheckoutError):  # noqa: N818 (name fixed by the plan)
     """A resume claim's commit is not what the branch checkout produced."""
-
-
-def _remove_tree_contents(directory: Path) -> None:
-    """Delete everything below `directory`; symlinks are unlinked, never followed."""
-    with os.scandir(directory) as it:
-        entries = list(it)
-    for entry in entries:
-        path = Path(entry.path)
-        if entry.is_symlink() or not entry.is_dir(follow_symlinks=False):
-            try:
-                path.unlink()
-            except PermissionError:
-                directory.chmod(stat.S_IRWXU)
-                path.unlink()
-            continue
-        path.chmod(stat.S_IRWXU)
-        _remove_tree_contents(path)
-        path.rmdir()
 
 
 # The sdlc-foundry plugins the image installed (docker/install-sdlc-foundry.sh, HOME=/app).
@@ -91,7 +73,7 @@ class Workspace:
             if root.is_symlink():
                 root.unlink()
             elif root.is_dir():
-                _remove_tree_contents(root)
+                remove_tree_contents(root)
                 continue
             elif root.exists():
                 root.unlink()
