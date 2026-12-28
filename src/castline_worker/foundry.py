@@ -48,6 +48,9 @@ TAIL_MAX = 2000
 # the workdir afterwards; with --workdir under our own directory and --keep it survives until
 # we wipe it.
 LOG_TAIL_LINES = 40
+# Every other end of a build logs the tail: the log is gone afterwards, and an escalated unit
+# or one the lease guard stopped is as hard to explain without it as an unfinished one.
+SUCCESS_OUTCOMES = frozenset({"ready-to-land", "done"})
 SECRET_ENV = ("GH_TOKEN", "GITHUB_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY")
 REDACTED = "[redacted]"
 
@@ -151,23 +154,21 @@ def run_build(
             grace,
             out,
         )
-        if _unfinished(result):
+        if not _succeeded(result):
             _log_tail(slot / "headless.log", claim, env)
         return result
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
 
-def _unfinished(result: BuildResult) -> bool:
-    if isinstance(result, NoOutcome):
-        return True
-    if isinstance(result, Finished):
-        try:
-            doc: Any = json.loads(result.outcome_raw)
-        except ValueError:
-            return True
-        return not isinstance(doc, dict) or doc.get("outcome") == "unfinished"
-    return False
+def _succeeded(result: BuildResult) -> bool:
+    if not isinstance(result, Finished):
+        return False
+    try:
+        doc: Any = json.loads(result.outcome_raw)
+    except ValueError:
+        return False
+    return isinstance(doc, dict) and doc.get("outcome") in SUCCESS_OUTCOMES
 
 
 def redact(text: str, secrets: Sequence[str]) -> str:

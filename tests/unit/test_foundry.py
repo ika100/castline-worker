@@ -275,14 +275,16 @@ def _slot_build(tmp_path: Path, outcome: str | None) -> list[str]:
     return script(tmp_path, body)
 
 
-def _run_slot(tmp_path: Path, argv: list[str]) -> foundry.BuildResult:
+def _run_slot(
+    tmp_path: Path, argv: list[str], clock: FakeClock | None = None
+) -> foundry.BuildResult:
     raw, claim = make_claim(60)
     return foundry.run_build(
         raw,
         claim,
         {"PATH": os.environ["PATH"], "GH_TOKEN": "ghs_secret"},
         tmp_path,
-        FakeClock(),
+        clock or FakeClock(),
         argv=argv,
         poll_interval=0.05,
         grace=2.0,
@@ -290,10 +292,11 @@ def _run_slot(tmp_path: Path, argv: list[str]) -> foundry.BuildResult:
     )
 
 
-def test_unfinished_build_logs_the_headless_tail_redacted(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("outcome", ["unfinished", "escalated", "usage-limit"])
+def test_a_build_that_did_not_succeed_logs_the_headless_tail_redacted(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], outcome: str
 ) -> None:
-    result = _run_slot(tmp_path, _slot_build(tmp_path, "unfinished"))
+    result = _run_slot(tmp_path, _slot_build(tmp_path, outcome))
     assert isinstance(result, foundry.Finished)
     text = capsys.readouterr().out
     assert "build_log_tail" in text and "ERROR: no settings" in text
@@ -309,8 +312,35 @@ def test_build_without_outcome_logs_the_tail(
     assert "build_log_tail" in capsys.readouterr().out
 
 
-def test_finished_build_logs_no_tail(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    result = _run_slot(tmp_path, _slot_build(tmp_path, "done"))
+def test_a_build_ended_by_the_lease_guard_logs_the_tail(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = _slot_build(tmp_path, None)
+    started = tmp_path / "started"
+    with Path(argv[1]).open("a") as f:
+        f.write(f"import time\npathlib.Path({str(started)!r}).touch()\ntime.sleep(60)\n")
+    clock = FakeClock()
+
+    def expire() -> None:
+        until = time.monotonic() + 20
+        while not started.exists() and time.monotonic() < until:
+            time.sleep(0.02)
+        clock.advance(3600)
+
+    thread = threading.Thread(target=expire, daemon=True)
+    thread.start()
+    result = _run_slot(tmp_path, argv, clock)
+    thread.join(timeout=5)
+    assert isinstance(result, foundry.LeaseGuardFired)
+    text = capsys.readouterr().out
+    assert "build_log_tail" in text and "ghs_secret" not in text
+
+
+@pytest.mark.parametrize("outcome", ["done", "ready-to-land"])
+def test_a_successful_build_logs_no_tail(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], outcome: str
+) -> None:
+    result = _run_slot(tmp_path, _slot_build(tmp_path, outcome))
     assert isinstance(result, foundry.Finished)
     assert "build_log_tail" not in capsys.readouterr().out
 
