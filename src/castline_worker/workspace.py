@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shlex
 import stat
@@ -212,6 +213,15 @@ class Workspace:
             raise CheckoutMismatch(f"HEAD {head} is not the resume commit {commit}")
 
     # -- build environment -------------------------------------------------------------------
+    def _trust_build_dirs(self) -> None:
+        """Mark the runtime dir (build-claim clones below it) and the worktree as trusted in the
+        build's ~/.claude.json, so claude applies the repo's allowlist without the trust warning."""
+        trusted = {"hasTrustDialogAccepted": True}
+        doc = {
+            "projects": {str(self.runtime): dict(trusted), str(self.worktree): dict(trusted)},
+        }
+        (self.home / ".claude.json").write_text(json.dumps(doc))
+
     def _link_plugins(self) -> None:
         """Give the build's ~/.claude the image's plugins (read-only link) and its settings copy."""
         source = self._image_claude_dir
@@ -234,6 +244,7 @@ class Workspace:
         """
         self.home.mkdir(parents=True, exist_ok=True)
         self._link_plugins()
+        self._trust_build_dirs()
         env = {
             "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
             "LANG": os.environ.get("LANG", "C.UTF-8"),

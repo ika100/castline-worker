@@ -44,6 +44,11 @@ POLL_SECONDS = 1.0
 LOG_LINE_MAX = 500
 TAIL_LINES = 20
 TAIL_MAX = 2000
+# build-claim writes the headless session's output only to <workdir>/headless.log and deletes
+# the workdir afterwards; with --workdir under our own directory and --keep it survives until
+# we wipe it.
+LOG_TAIL_LINES = 40
+SECRET_ENV = ("GH_TOKEN", "GITHUB_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY")
 REDACTED = "[redacted]"
 
 log = structlog.get_logger()
@@ -132,21 +137,58 @@ def run_build(
     outcome_dir.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="outcome-", dir=outcome_dir))
     out = work / "outcome.json"
+    slot = work / "slot"
     try:
-        return _run(
+        result = _run(
             claim_raw,
             claim,
             env,
             cwd,
             clock,
-            [*argv, "--out", str(out)],
+            [*argv, "--out", str(out), "--workdir", str(slot), "--keep"],
             margin,
             poll_interval,
             grace,
             out,
         )
+        if _unfinished(result):
+            _log_tail(slot / "headless.log", claim, env)
+        return result
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+def _unfinished(result: BuildResult) -> bool:
+    if isinstance(result, NoOutcome):
+        return True
+    if isinstance(result, Finished):
+        try:
+            doc: Any = json.loads(result.outcome_raw)
+        except ValueError:
+            return True
+        return not isinstance(doc, dict) or doc.get("outcome") == "unfinished"
+    return False
+
+
+def redact(text: str, secrets: Sequence[str]) -> str:
+    for value in secrets:
+        if value:
+            text = text.replace(value, REDACTED)
+    return text
+
+
+def _log_tail(path: Path, claim: Claim, env: Mapping[str, str]) -> None:
+    """Log the last lines of the headless session's log, with every credential value redacted."""
+    try:
+        lines = path.read_text(errors="replace").splitlines()[-LOG_TAIL_LINES:]
+    except OSError:
+        return
+    secrets = [claim.admission_value.get_secret_value(), *(env.get(k, "") for k in SECRET_ENV)]
+    log.warning(
+        "build_log_tail",
+        claim_id=claim.claim_id,
+        lines=[redact(line, secrets)[:500] for line in lines],
+    )
 
 
 def _run(

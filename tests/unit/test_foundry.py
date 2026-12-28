@@ -257,6 +257,64 @@ def test_outcome_dir_passes_out_file_and_reads_it_ignoring_stdout(tmp_path: Path
     assert list(runtime.iterdir()) == []
 
 
+def _slot_build(tmp_path: Path, outcome: str | None) -> list[str]:
+    body = (
+        "import json, os, pathlib, sys\n"
+        "a = sys.argv\n"
+        "slot = pathlib.Path(a[a.index('--workdir') + 1])\n"
+        "assert '--keep' in a\n"
+        "slot.mkdir(parents=True)\n"
+        "tok = os.environ['GH_TOKEN']\n"
+        "(slot / 'headless.log').write_text('start\\nERROR: no settings tok-' + tok + '\\n')\n"
+    )
+    if outcome is not None:
+        body += (
+            "out = a[a.index('--out') + 1]\n"
+            f"open(out, 'w').write(json.dumps({{'schema': 1, 'outcome': {outcome!r}}}))\n"
+        )
+    return script(tmp_path, body)
+
+
+def _run_slot(tmp_path: Path, argv: list[str]) -> foundry.BuildResult:
+    raw, claim = make_claim(60)
+    return foundry.run_build(
+        raw,
+        claim,
+        {"PATH": os.environ["PATH"], "GH_TOKEN": "ghs_secret"},
+        tmp_path,
+        FakeClock(),
+        argv=argv,
+        poll_interval=0.05,
+        grace=2.0,
+        outcome_dir=tmp_path / "runtime",
+    )
+
+
+def test_unfinished_build_logs_the_headless_tail_redacted(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    result = _run_slot(tmp_path, _slot_build(tmp_path, "unfinished"))
+    assert isinstance(result, foundry.Finished)
+    text = capsys.readouterr().out
+    assert "build_log_tail" in text and "ERROR: no settings" in text
+    assert "ghs_secret" not in text
+    assert list((tmp_path / "runtime").iterdir()) == []
+
+
+def test_build_without_outcome_logs_the_tail(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    result = _run_slot(tmp_path, _slot_build(tmp_path, None))
+    assert isinstance(result, foundry.NoOutcome)
+    assert "build_log_tail" in capsys.readouterr().out
+
+
+def test_finished_build_logs_no_tail(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    result = _run_slot(tmp_path, _slot_build(tmp_path, "done"))
+    assert isinstance(result, foundry.Finished)
+    assert "build_log_tail" not in capsys.readouterr().out
+
+
 def test_outcome_dir_without_a_written_file_is_no_outcome(tmp_path: Path) -> None:
     argv = script(tmp_path, "print('{\"schema\": 1}')\n")
     result = run(tmp_path, argv, outcome_dir=tmp_path / "runtime")
