@@ -11,4 +11,197 @@
 #     expired_at: 2027-01-03
 #
 # Repo-owned: /platform:update never overwrites it.
-vulnerabilities: []
+#
+# Accepted by the owner on 2026-12-29 for the first release, for 30 days: update the tools in docker/devbox-seed (with the
+# platform's Python template, which pins the same versions) or review again before 2027-01-28.
+vulnerabilities:
+  # In programs that are in the image. msgpack, setuptools and pip's urllib3 come without a path in the scan, so their
+  # entries cannot be limited to a file.
+  - id: CVE-2025-47273
+    statement: setuptools code bundled with pip; the flaw is in the old PackageIndex download function, which nothing here calls
+    expired_at: 2027-01-28
+  - id: CVE-2026-114613
+    statement: msgpack bundled with pip; memory use on malicious MessagePack data, which pip uses for its own download cache only
+    expired_at: 2027-01-28
+  - id: CVE-2026-115905
+    statement: zip in ruff; needs a crafted zip file to be extracted, and ruff only checks and formats Python source here
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-ruff-*/bin/ruff"
+      - "opt/nix-seed/store/*-source/**"
+  - id: CVE-2026-115907
+    statement: zip in ruff; needs a crafted zip file to be extracted, and ruff only checks and formats Python source here
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-ruff-*/bin/ruff"
+  - id: CVE-2026-115908
+    statement: zip in ruff; needs a crafted zip file to be extracted, and ruff only checks and formats Python source here
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-ruff-*/bin/ruff"
+  - id: CVE-2026-115909
+    statement: zip in ruff; needs a crafted zip file to be extracted, and ruff only checks and formats Python source here
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-ruff-*/bin/ruff"
+      - "opt/nix-seed/store/*-source/**"
+  - id: CVE-2026-97044
+    statement: Go in the build tools' gh; CPU use on a very long Unicode host name, and gh only calls GitHub's fixed host names
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-gh-*/bin/.gh-wrapped"
+  - id: CVE-2026-97048
+    statement: Go in the build tools' gh; memory use in form and multipart parsing of requests, and gh is a client of GitHub only
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-gh-*/bin/.gh-wrapped"
+  - id: CVE-2026-97049
+    statement: Go in the build tools' gh; memory use in multipart parsing, and gh is a client of GitHub only
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-gh-*/bin/.gh-wrapped"
+  - id: CVE-2026-97050
+    statement: Go in the build tools' gh; CPU and memory use on malicious JSON, and gh reads JSON from GitHub only; the pod has limits
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-gh-*/bin/.gh-wrapped"
+  - id: CVE-2026-97053
+    statement: Go in the build tools' gh; needs an https:// proxy, and the worker's proxy is http://castline-egress
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-gh-*/bin/.gh-wrapped"
+  - id: CVE-2026-97687
+    statement: urllib3 in pip and pip-audit; needs an https:// proxy with TLS settings of its own, and the worker's proxy is http://castline-egress
+    expired_at: 2027-01-28
+  - id: CVE-2026-97689
+    statement: urllib3 in pip and pip-audit; memory use on a malicious server's answer, and the egress proxy allows listed sites only
+    expired_at: 2027-01-28
+  - id: GHSA-6v7p-g79w-8964
+    statement: msgpack bundled with pip; crash on malicious MessagePack data, which pip uses for its own download cache only
+    expired_at: 2027-01-28
+  # Only in source files that never run.
+  - id: CVE-2018-20993
+    statement: yaml-rust only in lock files of the nixpkgs source tree in the Nix store; these programs are not built or run, the tree is there so that a unit does not download it
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-source/**"
+  - id: CVE-2021-26955
+    statement: xcb only in lock files of the nixpkgs source tree in the Nix store; these programs are not built or run, the tree is there so that a unit does not download it
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-source/**"
+  - id: CVE-2021-26956
+    statement: xcb only in lock files of the nixpkgs source tree in the Nix store; these programs are not built or run, the tree is there so that a unit does not download it
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-source/**"
+  - id: CVE-2021-26957
+    statement: xcb only in lock files of the nixpkgs source tree in the Nix store; these programs are not built or run, the tree is there so that a unit does not download it
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-source/**"
+  - id: CVE-2021-26958
+    statement: xcb only in lock files of the nixpkgs source tree in the Nix store; these programs are not built or run, the tree is there so that a unit does not download it
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-source/**"
+  - id: CVE-2022-23639
+    statement: crossbeam-utils only in lock files of the nixpkgs source tree in the Nix store; these programs are not built or run, the tree is there so that a unit does not download it
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-source/**"
+  - id: CVE-2022-24713
+    statement: regex only in lock files of the nixpkgs source tree in the Nix store; these programs are not built or run, the tree is there so that a unit does not download it
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-source/**"
+  - id: CVE-2024-27308
+    statement: mio only in lock files of the nixpkgs source tree in the Nix store; these programs are not built or run, the tree is there so that a unit does not download it
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-source/**"
+  - id: CVE-2026-18140
+    statement: aws-smithy-json only in lock files of the nixpkgs source tree in the Nix store; these programs are not built or run, the tree is there so that a unit does not download it
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-source/**"
+  - id: CVE-2026-31812
+    statement: quinn-proto only in lock files of the nixpkgs source tree in the Nix store; these programs are not built or run, the tree is there so that a unit does not download it
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-source/**"
+  - id: CVE-2026-41676
+    statement: openssl only in lock files of the nixpkgs source tree in the Nix store; these programs are not built or run, the tree is there so that a unit does not download it
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-source/**"
+  - id: CVE-2026-41678
+    statement: openssl only in lock files of the nixpkgs source tree in the Nix store; these programs are not built or run, the tree is there so that a unit does not download it
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-source/**"
+  - id: CVE-2026-41681
+    statement: openssl only in lock files of the nixpkgs source tree in the Nix store; these programs are not built or run, the tree is there so that a unit does not download it
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-source/**"
+  - id: CVE-2026-41898
+    statement: openssl only in lock files of the nixpkgs source tree in the Nix store; these programs are not built or run, the tree is there so that a unit does not download it
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-source/**"
+  - id: CVE-2026-42327
+    statement: openssl only in lock files of the nixpkgs source tree in the Nix store; these programs are not built or run, the tree is there so that a unit does not download it
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-source/**"
+  - id: CVE-2026-46428
+    statement: lettre only in lock files of the nixpkgs source tree in the Nix store; these programs are not built or run, the tree is there so that a unit does not download it
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-source/**"
+  - id: GHSA-36hh-v3qg-5jq4
+    statement: pyo3 only in lock files of the nixpkgs source tree in the Nix store; these programs are not built or run, the tree is there so that a unit does not download it
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-source/**"
+  - id: GHSA-394x-vwmw-crm3
+    statement: aws-lc-sys only in lock files of the nixpkgs source tree in the Nix store; these programs are not built or run, the tree is there so that a unit does not download it
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-source/**"
+  - id: GHSA-4w2j-m93h-cj5j
+    statement: quinn-proto only in lock files of the nixpkgs source tree in the Nix store; these programs are not built or run, the tree is there so that a unit does not download it
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-source/**"
+  - id: GHSA-5j98-2g5x-46v6
+    statement: hickory-resolver only in lock files of the nixpkgs source tree in the Nix store; these programs are not built or run, the tree is there so that a unit does not download it
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-source/**"
+  - id: GHSA-82j2-j2ch-gfr8
+    statement: rustls-webpki only in lock files of the nixpkgs source tree in the Nix store; these programs are not built or run, the tree is there so that a unit does not download it
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-source/**"
+  - id: GHSA-8qv2-5vq6-g2g7
+    statement: webpki only in lock files of the nixpkgs source tree in the Nix store; these programs are not built or run, the tree is there so that a unit does not download it
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-source/**"
+  - id: GHSA-9f94-5g5w-gf6r
+    statement: aws-lc-sys only in lock files of the nixpkgs source tree in the Nix store; these programs are not built or run, the tree is there so that a unit does not download it
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-source/**"
+  - id: GHSA-9g55-pg62-m8hh
+    statement: crossbeam-channel only in lock files of the nixpkgs source tree in the Nix store; these programs are not built or run, the tree is there so that a unit does not download it
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-source/**"
+  - id: GHSA-wgrg-5h56-jg27
+    statement: nix only in lock files of the nixpkgs source tree in the Nix store; these programs are not built or run, the tree is there so that a unit does not download it
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-source/**"
