@@ -48,6 +48,8 @@ TAIL_MAX = 2000
 # the workdir afterwards; with --workdir under our own directory and --keep it survives until
 # we wipe it.
 LOG_TAIL_LINES = 40
+# Where the pinned release writes each session's log, under the build's HOME: <repo>/<time>.log.
+SESSION_LOG_DIR = (".cache", "sdlc-foundry", "headless")
 # Every other end of a build logs the tail: the log is gone afterwards, and an escalated unit
 # or one the lease guard stopped is as hard to explain without it as an unfinished one.
 SUCCESS_OUTCOMES = frozenset({"ready-to-land", "done"})
@@ -155,7 +157,10 @@ def run_build(
             out,
         )
         if not _succeeded(result):
-            _log_tail(slot / "headless.log", claim, env)
+            _log_tail("build_log_tail", slot / "headless.log", claim, env)
+            session = _session_log(env)
+            if session is not None:
+                _log_tail("session_log_tail", session, claim, env)
         return result
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -178,15 +183,30 @@ def redact(text: str, secrets: Sequence[str]) -> str:
     return text
 
 
-def _log_tail(path: Path, claim: Claim, env: Mapping[str, str]) -> None:
-    """Log the last lines of the headless session's log, with every credential value redacted."""
+def _session_log(env: Mapping[str, str]) -> Path | None:
+    """The newest log of the model's own session: headless.log only has the wrapper's lines."""
+    home = env.get("HOME")
+    if not home:
+        return None
+    found: list[tuple[float, Path]] = []
+    for path in Path(home, *SESSION_LOG_DIR).glob("*/*.log"):
+        # summary.log is the wrapper's one line per run; a link could name any file of the pod
+        if path.name == "summary.log" or path.is_symlink() or not path.is_file():
+            continue
+        with contextlib.suppress(OSError):
+            found.append((path.stat().st_mtime, path))
+    return max(found)[1] if found else None
+
+
+def _log_tail(event: str, path: Path, claim: Claim, env: Mapping[str, str]) -> None:
+    """Log the last lines of a build's log, with every credential value redacted."""
     try:
         lines = path.read_text(errors="replace").splitlines()[-LOG_TAIL_LINES:]
     except OSError:
         return
     secrets = [claim.admission_value.get_secret_value(), *(env.get(k, "") for k in SECRET_ENV)]
     log.warning(
-        "build_log_tail",
+        event,
         claim_id=claim.claim_id,
         lines=[redact(line, secrets)[:500] for line in lines],
     )
