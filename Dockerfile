@@ -1,5 +1,9 @@
 # syntax=docker/dockerfile:1.7
 
+# devbox, for the nix stage (which checks it against the checksums there) and the runtime image. DEVBOX_USE_VERSION
+# holds it: without that, devbox replaces itself with the newest release at its first run and once a day after that.
+ARG DEVBOX_VERSION=0.23.2
+
 FROM python:3.12-slim AS builder
 
 WORKDIR /app
@@ -38,7 +42,8 @@ FROM debian:bookworm-slim AS nix
 # releases.nixos.org/nix/nix-<version>/install.sha256 (that script checks the tarball it downloads).
 ARG NIX_VERSION=2.28.3
 ARG NIX_INSTALL_SHA256=46b8d7165dceb471f4346366b3a93f1009407b99729b843b8664918f4cc800a0
-ARG DEVBOX_VERSION=0.23.2
+ARG DEVBOX_VERSION
+ENV DEVBOX_USE_VERSION=$DEVBOX_VERSION
 ARG DEVBOX_SHA256_AMD64=79ad11e308b71f2fc454892771f2288fe40638c683fa3cd20a46be75669ca03a
 ARG DEVBOX_SHA256_ARM64=d9f8674323346cbdf23e93cc91da93fe778816b216bd74e1113b956accf45b13
 # The commit of devbox's release tag (git ls-remote, the ^{} line) and that commit's tree.
@@ -76,6 +81,16 @@ RUN cd /app/devbox-seed \
     && $pin && devbox run ok \
     && mkdir -p /app/nix-bin && ln -s "$(readlink -f /app/.nix-profile/bin)"/* /app/nix-bin/ \
     && du -sh /nix/store
+# The nixpkgs sources carry three published example keys (a NixOS test host, libcamera's image signing, a patch for
+# Haskell's openssl-streams). No tool here evaluates those files, and the release scan rightly blocks private keys in an
+# image, so they are taken out instead of excepted. Nix does not hash a store path again when it uses it.
+RUN for file in nixos/modules/profiles/keys/ssh_host_ed25519_key pkgs/by-name/li/libcamera/ipa-priv-key.pem \
+        pkgs/development/haskell-modules/patches/openssl-streams-cert.patch; do \
+      for path in /nix/store/*-source/"$file"; do \
+        [ -e "$path" ] || continue; \
+        dir="$(dirname "$path")"; chmod u+w "$dir" && rm "$path" && chmod u-w "$dir" || exit 1; \
+      done; \
+    done
 
 
 FROM python:3.12-slim AS runtime
@@ -110,6 +125,8 @@ COPY --chmod=755 docker/fake-model/claude /app/fake-model/claude
 # devbox and the seed Nix store (see the nix stage). /nix is an empty mount point here: the pod mounts a
 # writable volume on it, which the worker fills from /opt/nix-seed (castline_worker.nix_seed). The nix
 # binaries are links into the store, so they resolve once /nix is filled.
+ARG DEVBOX_VERSION
+ENV DEVBOX_USE_VERSION=$DEVBOX_VERSION
 COPY --from=nix /usr/local/bin/devbox /usr/local/bin/devbox
 COPY --from=nix --chown=10001:10001 /nix /opt/nix-seed
 COPY --from=nix --chown=10001:10001 /app/.cache /opt/nix-home-seed/.cache

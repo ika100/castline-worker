@@ -186,7 +186,7 @@ group, 20 s grace, SIGKILL. `stdout` is read whole into memory; it must parse as
 Build environment (allowlist, nothing else; AC-001.10): `PATH`, `LANG`, `HOME=$CASTLINE_RUNTIME_DIR/home`,
 `HTTPS_PROXY`, `HTTP_PROXY` (= `HTTPS_PROXY`), `NO_PROXY`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`,
 the one Claude credential variable of the auth mode, `GH_CONFIG_DIR`, `GIT_CONFIG_GLOBAL`,
-`GIT_TERMINAL_PROMPT=0`, `GH_TOKEN` (= the item token minted at build start, never updated during
+`GIT_TERMINAL_PROMPT=0`, `DEVBOX_USE_VERSION` (the image's, so devbox never replaces itself), `GH_TOKEN` (= the item token minted at build start, never updated during
 the build; AC-001.11). Never `GITHUB_TOKEN`, `CASTLINE_WORKER_AUTH` or the admission value.
 
 ### Workspace (`workspace.py`)

@@ -70,3 +70,23 @@ def test_runtime_has_devbox_and_the_nix_seed() -> None:
     assert any("pin-devbox-ref.sh $DEVBOX_VERSION" in ln for ln in lines)
     seed = ROOT / "docker" / "devbox-seed"
     assert (seed / "devbox.json").is_file() and (seed / "devbox.lock").is_file()
+
+
+def test_devbox_never_replaces_itself() -> None:
+    lines = _lines()
+    assert lines[0].startswith("ARG DEVBOX_VERSION=")  # one version for both stages
+    held = "ENV DEVBOX_USE_VERSION=$DEVBOX_VERSION"
+    stages = [i for i, ln in enumerate(lines) if ln.startswith("FROM ")]
+    for name in ("nix", "runtime"):
+        start = next(i for i in stages if lines[i].endswith(f" AS {name}"))
+        end = next((i for i in stages if i > start), len(lines))
+        stage = lines[start:end]
+        assert held in stage and "ARG DEVBOX_VERSION" in stage[: stage.index(held)]
+
+
+def test_the_example_keys_of_nixpkgs_are_taken_out() -> None:
+    # the release scan blocks private keys in the image, and only the tag's build enforces it
+    steps = [ln for ln in _lines() if ln.startswith("RUN") and '/nix/store/*-source/"$file"' in ln]
+    assert len(steps) == 1
+    for name in ("ssh_host_ed25519_key", "ipa-priv-key.pem", "openssl-streams-cert.patch"):
+        assert name in steps[0]

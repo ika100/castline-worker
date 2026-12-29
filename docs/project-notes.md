@@ -31,6 +31,8 @@ What a `/platform:update` of the Dockerfile must keep:
 - the `nix` stage and its `COPY --from=nix` lines, the `/nix` mount point;
 - the `claude-cli` stage and its two `COPY --from=claude-cli` lines, the `git ca-certificates` install, the
   `sdlc-foundry.version` copy and the `install-sdlc-foundry.sh` run;
+- `DEVBOX_USE_VERSION` in the `nix` stage and the final stage (devbox otherwise updates itself), and the step that takes
+  nixpkgs' example keys out of the store (the release scan blocks private keys);
 - `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` in `ENV`;
 - `USER 10001:10001` as the last `USER` of the final stage, port 8080 and the `HEALTHCHECK`;
 - no `ENV` of a token, secret, password or kubeconfig, and no mention of the service-account path (credentials come only
