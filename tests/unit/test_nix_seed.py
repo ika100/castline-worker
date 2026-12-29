@@ -27,6 +27,17 @@ def test_seeds_an_empty_writable_nix(tmp_path: Path) -> None:
     assert (nix / "var" / "nix" / "db").is_dir()
 
 
+def test_the_mount_point_itself_is_left_alone(tmp_path: Path) -> None:
+    # On an emptyDir /nix belongs to root: setting its mode or times fails.
+    nix = tmp_path / "nix"
+    nix.mkdir()
+    nix.chmod(0o777)
+    source = _seed(tmp_path)
+    source.chmod(0o755)
+    assert nix_seed.seed(nix, source) == "seeded"
+    assert nix.stat().st_mode & 0o777 == 0o777
+
+
 def test_a_unit_leaves_nothing_in_nix_for_the_next(tmp_path: Path) -> None:
     nix = tmp_path / "nix"
     nix.mkdir()

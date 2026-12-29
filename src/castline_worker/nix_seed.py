@@ -42,8 +42,11 @@ def seed(nix: Path = NIX, source: Path = SEED) -> Status:
         return "not-writable"
     remove_tree_contents(nix)
     cp = shutil.which("cp") or "/bin/cp"
+    # Entry by entry: copying `source/.` would also set the mode and times of /nix itself, which
+    # belongs to root on an emptyDir, and report a complete copy as failed.
+    entries = [str(entry) for entry in sorted(source.iterdir())]
     done = subprocess.run(  # noqa: S603  # nosec B603 - fixed argv, no shell
-        [cp, "-a", f"{source}/.", f"{nix}/"], capture_output=True, text=True, check=False
+        [cp, "-a", *entries, f"{nix}/"], capture_output=True, text=True, check=False
     )
     if done.returncode != 0:
         log.error("nix_seed_failed", error=done.stderr.strip()[-300:])
