@@ -247,6 +247,26 @@ def test_build_home_links_the_image_plugins(
     ws.build_env(settings(monkeypatch))  # a second build in the same life keeps the link
 
 
+def test_build_home_may_read_the_plugins_where_the_image_has_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    image = tmp_path / "image-claude"
+    (image / "plugins").mkdir(parents=True)
+    (image / "settings.json").write_text(
+        '{"enabledPlugins": {"component@sdlc-foundry": true}, "permissions": {"allow": ["X"]}}'
+    )
+    ws = Workspace(tmp_path / "wt", tmp_path / "rt", image_claude_dir=image)
+    for _ in range(2):  # a second build in the same life does not add the rules twice
+        env = ws.build_env(settings(monkeypatch))
+    doc = json.loads((Path(env["HOME"]) / ".claude" / "settings.json").read_text())
+    assert doc["enabledPlugins"] == {"component@sdlc-foundry": True}
+    assert doc["permissions"] == {
+        "allow": ["X", "Read(//app/sdlc-foundry/plugins/**)", "Read(//app/.claude/plugins/**)"]
+    }
+
+
 def test_build_home_without_image_plugins(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ws = Workspace(tmp_path / "wt", tmp_path / "rt", image_claude_dir=tmp_path / "none")
     env = ws.build_env(settings(monkeypatch))

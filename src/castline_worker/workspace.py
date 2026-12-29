@@ -32,6 +32,10 @@ class CheckoutMismatch(CheckoutError):  # noqa: N818 (name fixed by the plan)
 # The build runs with HOME in the runtime dir, so its ~/.claude links them; without them
 # no slash command exists.
 IMAGE_CLAUDE_DIR = Path("/app/.claude")
+# The commands tell the session to read reference files of their plugin, by the plugin's real path:
+# the image installs the plugins in place from this checkout, which a line repo's rule
+# `Read(~/.claude/plugins/**)` does not cover. Read only, and nothing else of the image.
+PLUGIN_READ_DIRS = (Path("/app/sdlc-foundry/plugins"), IMAGE_CLAUDE_DIR / "plugins")
 
 
 class Workspace:
@@ -206,7 +210,8 @@ class Workspace:
         (self.home / ".claude.json").write_text(json.dumps(doc))
 
     def _link_plugins(self) -> None:
-        """Give the build's ~/.claude the image's plugins (read-only link) and its settings copy."""
+        """Give the build's ~/.claude the image's plugins (read-only link) and its settings, with
+        the permission to read the plugins' files where they really are."""
         source = self._image_claude_dir
         if not (source / "plugins").is_dir():
             return
@@ -216,8 +221,10 @@ class Workspace:
         if not link.is_symlink():
             link.symlink_to(source / "plugins", target_is_directory=True)
         settings_file = source / "settings.json"
-        if settings_file.is_file():
-            (claude / "settings.json").write_text(settings_file.read_text())
+        doc = json.loads(settings_file.read_text()) if settings_file.is_file() else {}
+        allow = doc.setdefault("permissions", {}).setdefault("allow", [])
+        allow += [f"Read(/{path}/**)" for path in PLUGIN_READ_DIRS]  # `//` marks an absolute path
+        (claude / "settings.json").write_text(json.dumps(doc))
 
     def build_env(self, settings: Settings, gh_token: str | None = None) -> dict[str, str]:
         """Exactly the allowlist of design.md; nothing is inherited outside it.
