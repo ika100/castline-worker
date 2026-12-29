@@ -304,6 +304,54 @@ def test_a_build_that_did_not_succeed_logs_the_headless_tail_redacted(
     assert list((tmp_path / "runtime").iterdir()) == []
 
 
+def _session_build(tmp_path: Path, outcome: str) -> list[str]:
+    argv = _slot_build(tmp_path, outcome)
+    with Path(argv[1]).open("a") as f:
+        f.write(
+            "logs = pathlib.Path(os.environ['HOME'], '.cache/sdlc-foundry/headless/clone')\n"
+            "logs.mkdir(parents=True)\n"
+            "(logs / '1.log').write_text('older session\\n')\n"
+            "os.utime(logs / '1.log', (1, 1))\n"
+            "(logs / '2.log').write_text('I stopped because of ' + tok + '\\n')\n"
+            "os.utime(logs / '2.log', (2, 2))\n"
+            "(logs / 'summary.log').write_text('summary line\\n')\n"
+            "(logs / '3.log').symlink_to(logs / 'summary.log')\n"
+        )
+    return argv
+
+
+def _run_with_home(tmp_path: Path, argv: list[str]) -> None:
+    raw, claim = make_claim(60)
+    foundry.run_build(
+        raw,
+        claim,
+        {"PATH": os.environ["PATH"], "GH_TOKEN": "ghs_secret", "HOME": str(tmp_path / "home")},
+        tmp_path,
+        FakeClock(),
+        argv=argv,
+        poll_interval=0.05,
+        grace=2.0,
+        outcome_dir=tmp_path / "runtime",
+    )
+
+
+def test_an_escalated_build_logs_what_the_model_said_last(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _run_with_home(tmp_path, _session_build(tmp_path, "escalated"))
+    text = capsys.readouterr().out
+    assert "session_log_tail" in text and "I stopped because of [redacted]" in text
+    assert "ghs_secret" not in text
+    assert "older session" not in text and "summary line" not in text
+
+
+def test_a_successful_build_logs_no_session_tail(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _run_with_home(tmp_path, _session_build(tmp_path, "done"))
+    assert "session_log_tail" not in capsys.readouterr().out
+
+
 def test_build_without_outcome_logs_the_tail(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
