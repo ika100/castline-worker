@@ -216,6 +216,17 @@ def test_build_env_is_the_allowlist(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert "auth-secret" not in env.values()
 
 
+def test_build_env_holds_devbox_at_the_images_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s = settings(monkeypatch)
+    ws = make_ws(tmp_path)
+    monkeypatch.delenv("DEVBOX_USE_VERSION", raising=False)
+    assert "DEVBOX_USE_VERSION" not in ws.build_env(s)
+    monkeypatch.setenv("DEVBOX_USE_VERSION", "0.23.2")
+    assert ws.build_env(s)["DEVBOX_USE_VERSION"] == "0.23.2"
+
+
 def test_build_env_api_key_mode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     s = settings(monkeypatch, CASTLINE_CLAUDE_AUTH="api-key", ANTHROPIC_API_KEY="key")
     env = make_ws(tmp_path).build_env(s)

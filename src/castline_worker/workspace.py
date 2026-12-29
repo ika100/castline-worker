@@ -256,6 +256,9 @@ class Workspace:
                 else ("CLAUDE_CODE_OAUTH_TOKEN")
             )
             env[name] = credential.get_secret_value()
+        devbox_version = os.environ.get("DEVBOX_USE_VERSION")
+        if devbox_version:  # set by the image: devbox stays at the version the image checked
+            env["DEVBOX_USE_VERSION"] = devbox_version
         if gh_token:
             env["GH_TOKEN"] = gh_token
         return env
