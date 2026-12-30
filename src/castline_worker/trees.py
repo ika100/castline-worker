@@ -23,3 +23,13 @@ def remove_tree_contents(directory: Path) -> None:
         path.chmod(stat.S_IRWXU)
         remove_tree_contents(path)
         path.rmdir()
+
+
+def remove_tree(path: Path) -> None:
+    """Delete `path` itself, whatever it is; a symlink is unlinked, never followed."""
+    if path.is_symlink() or not path.is_dir():
+        path.unlink()
+        return
+    path.chmod(stat.S_IRWXU)
+    remove_tree_contents(path)
+    path.rmdir()

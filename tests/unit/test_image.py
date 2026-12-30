@@ -62,6 +62,11 @@ def test_runtime_has_devbox_and_the_nix_seed() -> None:
     nix_copies = [ln for ln in lines if ln.startswith("COPY --from=nix")]
     assert any(ln.endswith("/usr/local/bin/devbox") for ln in nix_copies)
     assert any(ln.startswith("COPY --from=nix") and ln.endswith("/opt/nix-seed") for ln in lines)
+    # /nix is mostly links to the seed, so no unit (uid 10001) may own it, and the digests of the
+    # large sources are taken from exactly what the image carries
+    assert "COPY --from=nix --chown=0:0 /nix /opt/nix-seed" in lines
+    digests = [i for i, ln in enumerate(lines) if "python -m castline_worker.nix_seed" in ln]
+    assert digests and digests[0] > lines.index("COPY --from=nix --chown=0:0 /nix /opt/nix-seed")
     assert any("DEVBOX_VERSION=" in ln for ln in lines)
     assert any("NIX_VERSION=" in ln for ln in lines)
     assert sum("sha256sum -c" in ln for ln in lines) >= 2  # both downloads are verified
