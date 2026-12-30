@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.2] - 2026-12-30
+
+### Fixed
+
+- The worker no longer copies the whole Nix store (216,000 files, 3.4 GB) after every unit, which kept a slow disk busy
+  for minutes. Programs in `/nix` are links to the image's read-only store, and the large nixpkgs sources are kept only
+  while their digest is the one recorded in the image; everything else is still removed and copied anew (#20).
+
 ## [0.1.1] - 2026-12-29
 
 The first release with an image. The tag v0.1.0 has none: its release scan found private keys in the image (below).
