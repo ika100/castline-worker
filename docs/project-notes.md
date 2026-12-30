@@ -16,8 +16,12 @@ slot of a pinned sdlc-foundry release, so the runtime image carries more than th
   platform's service-python packages with their lock). The store goes to `/opt/nix-seed` (about 3.4 GB, a third of it
   nixpkgs sources that devbox evaluates on every fresh clone), the Nix fetch cache and nix.conf to `/opt/nix-home-seed`.
   devbox writes to the Nix store on every run and the root file system is read-only, so **the pod needs a writable
-  volume at `/nix`** (an emptyDir in castline-gitops, sizeLimit about 6Gi). The worker empties it and copies the
-  seed into it at every container start, so that no unit runs what an earlier one left there (`castline_worker.nix_seed`) and gives each build home the fetch cache. Without the volume it logs
+  volume at `/nix`** (an emptyDir in castline-gitops, sizeLimit about 6Gi). At every container start the worker makes it
+  the image's store again, so that no unit runs what an earlier one left there (`castline_worker.nix_seed`), and gives
+  each build home the fetch cache. Programs are links to the seed, which belongs to root on a read-only root file system.
+  Nix refuses links for `.drv` files and sources, so those are copied; the large nixpkgs sources stay in `/nix` while
+  their digest still is the one in `/opt/nix-seed/digests.json`. A full copy (216,000 files, 3.4 GB) after every unit
+  kept the home server's disk busy for 9 minutes and stalled its Kubernetes (2026-12-30). Without the volume it logs
   `nix_not_writable` and `devbox run` fails. devbox asks `cache.nixos.org` about every package on every run, so the
   worker allowlist needs it. A line repo whose devbox.lock differs from the seed's downloads the difference from there
   and from GitHub.
@@ -28,7 +32,8 @@ slot of a pinned sdlc-foundry release, so the runtime image carries more than th
 
 What a `/platform:update` of the Dockerfile must keep:
 
-- the `nix` stage and its `COPY --from=nix` lines, the `/nix` mount point;
+- the `nix` stage and its `COPY --from=nix` lines (the seed belongs to root), the `/nix` mount point and the step that
+  writes `digests.json`;
 - the `claude-cli` stage and its two `COPY --from=claude-cli` lines, the `git ca-certificates` install, the
   `sdlc-foundry.version` copy and the `install-sdlc-foundry.sh` run;
 - `DEVBOX_USE_VERSION` in the `nix` stage and the final stage (devbox otherwise updates itself), and the step that takes

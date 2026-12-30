@@ -36,7 +36,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 
 # devbox + single-user Nix with the platform template's toolchain (sdlc-foundry's `cplat quiet` runs
 # `devbox run <script>`). The store is garbage-collected to what the seed project needs and copied into
-# the runtime image at /opt/nix-seed; the worker copies it into the pod's writable /nix volume at start.
+# the runtime image at /opt/nix-seed; the worker fills the pod's writable /nix volume from it at start.
 FROM debian:bookworm-slim AS nix
 # Change a version together with its checksums: devbox's from the GitHub release assets, Nix's from
 # releases.nixos.org/nix/nix-<version>/install.sha256 (that script checks the tarball it downloads).
@@ -91,6 +91,8 @@ RUN for file in nixos/modules/profiles/keys/ssh_host_ed25519_key pkgs/by-name/li
         dir="$(dirname "$path")"; chmod u+w "$dir" && rm "$path" && chmod u-w "$dir" || exit 1; \
       done; \
     done
+# In the runtime image the seed belongs to root and the worker (uid 10001) copies Nix's database from it.
+RUN chmod -R a+rX /nix/var
 
 
 FROM python:3.12-slim AS runtime
@@ -123,16 +125,18 @@ COPY --from=gh-cli /usr/bin/gh /usr/local/bin/gh
 COPY --chmod=755 docker/fake-model/claude /app/fake-model/claude
 
 # devbox and the seed Nix store (see the nix stage). /nix is an empty mount point here: the pod mounts a
-# writable volume on it, which the worker fills from /opt/nix-seed (castline_worker.nix_seed). The nix
-# binaries are links into the store, so they resolve once /nix is filled.
+# writable volume on it, which the worker fills from /opt/nix-seed (castline_worker.nix_seed), mostly with
+# links to it. So the seed belongs to root: a unit runs as uid 10001 and must not be able to change it. The
+# nix binaries are links into the store, so they resolve once /nix is filled.
 ARG DEVBOX_VERSION
 ENV DEVBOX_USE_VERSION=$DEVBOX_VERSION
 COPY --from=nix /usr/local/bin/devbox /usr/local/bin/devbox
-COPY --from=nix --chown=10001:10001 /nix /opt/nix-seed
+COPY --from=nix --chown=0:0 /nix /opt/nix-seed
 COPY --from=nix --chown=10001:10001 /app/.cache /opt/nix-home-seed/.cache
 COPY --from=nix --chown=10001:10001 /app/.config/nix /opt/nix-home-seed/.config/nix
 COPY --from=nix /app/nix-bin/ /usr/local/bin/
-RUN mkdir -m 0755 /nix && chown 10001:10001 /nix
+RUN mkdir -m 0755 /nix && chown 10001:10001 /nix \
+    && /app/.venv/bin/python -m castline_worker.nix_seed
 
 # cplat runs its platform scripts through uv: the same binary the builder stage installed.
 COPY --from=builder /usr/local/bin/uv /usr/local/bin/uv
