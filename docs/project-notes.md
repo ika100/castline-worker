@@ -25,6 +25,10 @@ slot of a pinned sdlc-foundry release, so the runtime image carries more than th
   `nix_not_writable` and `devbox run` fails. devbox asks `cache.nixos.org` about every package on every run, so the
   worker allowlist needs it. A line repo whose devbox.lock differs from the seed's downloads the difference from there
   and from GitHub.
+  devbox's own program stays in the store with a root of its own (`gcroots/castline-devbox`): devbox patches Python again
+  for every package list that differs from the seed's, and without the program a unit compiles it from source, which
+  fails behind the egress proxy. castline-control, with one more package, could not be built at all (2027-01-01).
+  The file there is the checksummed release binary of the same version, because the scan reports nixpkgs' own build.
   A new devbox version also needs `DEVBOX_COMMIT` and `DEVBOX_TREE` (the release tag's commit and its tree):
   `docker/pin-devbox-ref.sh` puts them into Nix's fetch cache, because the tag lookup goes through GitHub's anonymous
   API and shared CI runners are over its limit. A new Nix version may change that cache's format; to check, build with
