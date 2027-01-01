@@ -205,3 +205,9 @@ vulnerabilities:
     expired_at: 2027-01-28
     paths:
       - "opt/nix-seed/store/*-source/**"
+  # Accepted by the owner on 2027-01-01, for release 0.1.3.
+  - id: CVE-2026-58389
+    statement: thrift only in lock files of the nixpkgs source tree in the Nix store; these programs are not built or run, the tree is there so that a unit does not download it
+    expired_at: 2027-01-28
+    paths:
+      - "opt/nix-seed/store/*-source/**"

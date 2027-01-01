@@ -10,6 +10,10 @@ All notable changes to this project are documented here. The format follows
 - Trust the folder a unit is built in: Claude ignored the repo's allowlist, and its warning about that hid the question
   a stopped unit asks the owner.
 
+### Security
+
+- Accept CVE-2026-58389 (`thrift`, only in lock files of the nixpkgs source tree) until 2027-01-28.
+
 ## [0.1.2] - 2026-12-30
 
 ### Fixed
