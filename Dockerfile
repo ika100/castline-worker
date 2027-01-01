@@ -72,13 +72,23 @@ COPY --chmod=755 docker/pin-devbox-ref.sh /usr/local/bin/pin-devbox-ref.sh
 # in the pod. The garbage collection removes the answer and the nixpkgs sources, so pin and run once more
 # without .devbox: the store and the fetch cache then hold everything a fresh clone needs. Without that
 # each unit downloads about 1.8 GB of sources again.
+# devbox patches Python with a program of its own, and repeats that for every repo whose package list differs from the
+# seed's. The collection would remove that program, and a unit then compiles devbox from source, which fails behind the
+# egress proxy (castline-control#22, 2027-01-01). So it gets a root of its own and stays in the store.
+# Its file is replaced by the checksummed release of the same version from above: nixpkgs builds it with an older Go, which
+# the image scan reports. Nix does not hash a store path again when it uses it.
 RUN mkdir -p /app/.config/nix && echo "tarball-ttl = 315360000" > /app/.config/nix/nix.conf
 RUN cd /app/devbox-seed \
     && pin="pin-devbox-ref.sh $DEVBOX_VERSION $DEVBOX_COMMIT $DEVBOX_TREE" \
     && $pin && devbox run ok \
+    && nix-store --add-root /nix/var/nix/gcroots/castline-devbox \
+         --realise "$(ls -d /nix/store/*-devbox-"$DEVBOX_VERSION")" >/dev/null \
     && nix-collect-garbage -d >/dev/null 2>&1 \
     && rm -rf .devbox .venv \
     && $pin && devbox run ok \
+    && kept="$(ls -d /nix/store/*-devbox-"$DEVBOX_VERSION")/bin" \
+    && chmod u+w "$kept" && rm "$kept/devbox" && cp /usr/local/bin/devbox "$kept/devbox" && chmod 555 "$kept/devbox" "$kept" \
+    && "$kept/devbox" version \
     && mkdir -p /app/nix-bin && ln -s "$(readlink -f /app/.nix-profile/bin)"/* /app/nix-bin/ \
     && du -sh /nix/store
 # The nixpkgs sources carry three published example keys (a NixOS test host, libcamera's image signing, a patch for

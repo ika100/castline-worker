@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- Build repos that use more tools than the image brings: devbox was compiled from source in the worker and failed behind
+  the egress proxy, so the unit stopped and asked the owner.
+
 ## [0.1.3] - 2027-01-01
 
 ### Fixed
