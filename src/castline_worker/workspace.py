@@ -201,8 +201,8 @@ class Workspace:
 
     # -- build environment -------------------------------------------------------------------
     def _trust_build_dirs(self) -> None:
-        """Mark the runtime dir (build-claim clones below it) and the worktree as trusted in the
-        build's ~/.claude.json, so claude applies the repo's allowlist without the trust warning."""
+        """Mark the runtime dir and the worktree as trusted in the build's ~/.claude.json, so claude
+        applies the repo's allowlist. `foundry.run_build` adds the clone the session runs in."""
         trusted = {"hasTrustDialogAccepted": True}
         doc = {
             "projects": {str(self.runtime): dict(trusted), str(self.worktree): dict(trusted)},
