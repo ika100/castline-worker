@@ -144,6 +144,7 @@ def run_build(
     out = work / "outcome.json"
     slot = work / "slot"
     try:
+        _trust(env, slot / "clone")
         result = _run(
             claim_raw,
             claim,
@@ -164,6 +165,24 @@ def run_build(
         return result
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+def _trust(env: Mapping[str, str], clone: Path) -> None:
+    """Mark the build's own clone as trusted in its ~/.claude.json. Claude wants the exact folder, a
+    trusted parent does not count: without it Claude ignores the repo's allowlist, and its warning
+    about that stands in front of the question an escalated unit asks the owner."""
+    home = env.get("HOME")
+    if not home:
+        return
+    path = Path(home) / ".claude.json"
+    try:
+        doc = json.loads(path.read_text())
+    except (OSError, ValueError):
+        doc = {}
+    for folder in {str(clone), str(clone.resolve())}:
+        doc.setdefault("projects", {})[folder] = {"hasTrustDialogAccepted": True}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(doc))
 
 
 def _succeeded(result: BuildResult) -> bool:

@@ -345,6 +345,24 @@ def test_an_escalated_build_logs_what_the_model_said_last(
     assert "older session" not in text and "summary line" not in text
 
 
+def test_the_builds_clone_is_trusted_before_the_build_starts(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".claude.json").write_text('{"projects": {"/other": {"hasTrustDialogAccepted": true}}}')
+    argv = _slot_build(tmp_path, "done")
+    seen = tmp_path / "seen.json"
+    with Path(argv[1]).open("a") as f:
+        f.write(
+            "clone = pathlib.Path(sys.argv[sys.argv.index('--workdir') + 1], 'clone')\n"
+            "doc = json.loads(pathlib.Path(os.environ['HOME'], '.claude.json').read_text())\n"
+            f"pathlib.Path({str(seen)!r}).write_text(json.dumps([str(clone), doc]))\n"
+        )
+    _run_with_home(tmp_path, argv)
+    clone, doc = json.loads(seen.read_text())
+    assert doc["projects"][clone] == {"hasTrustDialogAccepted": True}
+    assert "/other" in doc["projects"]
+
+
 def test_a_successful_build_logs_no_session_tail(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
