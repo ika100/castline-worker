@@ -20,9 +20,9 @@ class Settings(BaseSettings):
     worker_id: str = Field(validation_alias="HOSTNAME", min_length=1, max_length=253)
     https_proxy: str = Field(validation_alias="HTTPS_PROXY", min_length=1)
     no_proxy: str = Field(default="", validation_alias="NO_PROXY")
-    claude_auth_mode: Literal["subscription", "api-key"] = Field(
-        default="subscription", validation_alias="CASTLINE_CLAUDE_AUTH"
-    )
+    # No default and never a startup error: a missing or other value is reported by the
+    # `claude_auth_mode` check and the worker holds (spec 002).
+    claude_auth: str | None = Field(default=None, validation_alias="CASTLINE_CLAUDE_AUTH")
     claude_code_oauth_token: SecretStr | None = Field(
         default=None, validation_alias="CLAUDE_CODE_OAUTH_TOKEN"
     )
@@ -50,11 +50,24 @@ class Settings(BaseSettings):
         validation_alias="CASTLINE_SDLC_FOUNDRY_VERSION_FILE",
     )
 
+    @property
+    def claude_auth_mode(self) -> Literal["subscription", "api-key"] | None:
+        """The value when it is exactly `subscription` or `api-key` (after strip), else None."""
+        value = (self.claude_auth or "").strip()
+        if value == "subscription":
+            return "subscription"
+        if value == "api-key":
+            return "api-key"
+        return None
+
     def claude_credential(self) -> SecretStr | None:
         """The one Claude credential of the configured auth mode."""
-        if self.claude_auth_mode == "api-key":
+        mode = self.claude_auth_mode
+        if mode == "api-key":
             return self.anthropic_api_key
-        return self.claude_code_oauth_token
+        if mode == "subscription":
+            return self.claude_code_oauth_token
+        return None
 
 
 @lru_cache

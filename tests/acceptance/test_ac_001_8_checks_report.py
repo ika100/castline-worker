@@ -24,7 +24,12 @@ def test_ac_001_8_all_ok_report(harness: Any) -> None:  # AC-001.8
     seen: list[httpx.Request] = []
     report = checks.run_checks(harness.settings(), transport=_ok_transport(seen))
     by_name = {c.name: c for c in report.checks}
-    assert set(by_name) == {"claude_credential", "proxy_anthropic", "proxy_github"}
+    assert set(by_name) == {
+        "claude_auth_mode",
+        "claude_credential",
+        "proxy_anthropic",
+        "proxy_github",
+    }
     assert all(c.status == "ok" and c.fix is None for c in report.checks)
     assert {r.url.host for r in seen} == {"api.anthropic.com", "github.com"}
     assert report.sdlc_foundry_version == "v9.9.9"
@@ -86,6 +91,7 @@ def test_ac_001_8_posted_body_matches_the_contract(  # AC-001.8
     body = json.loads(request.content)
     assert body["sdlc_foundry_version"] == "v9.9.9"
     assert {c["name"] for c in body["checks"]} == {
+        "claude_auth_mode",
         "claude_credential",
         "proxy_anthropic",
         "proxy_github",

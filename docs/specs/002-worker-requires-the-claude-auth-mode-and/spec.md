@@ -1,7 +1,7 @@
 ---
 spec_id: 002-worker-requires-the-claude-auth-mode-and
 title: Worker requires the Claude auth mode and returns plan readings
-status: approved
+status: done
 priority: P1
 shape: service-python
 parent: ika100/castline-gitops:001-m1-one-owner-s-server
@@ -303,3 +303,5 @@ As the owner of an install on a Claude subscription, I want each worker to use o
 
 - 2027-01-02 created from the system plan, with its criteria (spec 147)
 - 2027-01-02 approved
+- 2027-01-02 building
+- 2027-01-02 done

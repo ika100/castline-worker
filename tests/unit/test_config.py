@@ -34,7 +34,7 @@ def test_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     _env(monkeypatch)
     s = Settings()  # type: ignore[call-arg]
     assert s.worker_id == "worker-0"
-    assert s.claude_auth_mode == "subscription"
+    assert s.claude_auth_mode is None
     assert s.no_proxy == ""
     assert s.worktree_dir == Path("/tmp/castline/worktree")  # noqa: S108
     assert s.sdlc_foundry_version_file == Path("/app/sdlc-foundry.version")
@@ -42,7 +42,7 @@ def test_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_secrets_stay_out_of_repr(monkeypatch: pytest.MonkeyPatch) -> None:
-    _env(monkeypatch, CLAUDE_CODE_OAUTH_TOKEN="oauth-secret")
+    _env(monkeypatch, CASTLINE_CLAUDE_AUTH="subscription", CLAUDE_CODE_OAUTH_TOKEN="oauth-secret")
     s = Settings()  # type: ignore[call-arg]
     assert "auth-secret" not in repr(s)
     assert "oauth-secret" not in repr(s)
@@ -78,7 +78,14 @@ def test_worker_id_max_253(monkeypatch: pytest.MonkeyPatch) -> None:
         Settings()  # type: ignore[call-arg]
 
 
-def test_bad_auth_mode_fails(monkeypatch: pytest.MonkeyPatch) -> None:
-    _env(monkeypatch, CASTLINE_CLAUDE_AUTH="token")
-    with pytest.raises(ValidationError):
-        Settings()  # type: ignore[call-arg]
+@pytest.mark.parametrize("value", ["token", "", "Subscription", "API-KEY"])
+def test_other_auth_mode_loads_and_is_none(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    _env(monkeypatch, CASTLINE_CLAUDE_AUTH=value, CLAUDE_CODE_OAUTH_TOKEN="tok")
+    s = Settings()  # type: ignore[call-arg]
+    assert s.claude_auth_mode is None
+    assert s.claude_credential() is None
+
+
+def test_auth_mode_is_stripped(monkeypatch: pytest.MonkeyPatch) -> None:
+    _env(monkeypatch, CASTLINE_CLAUDE_AUTH=" api-key ")
+    assert Settings().claude_auth_mode == "api-key"  # type: ignore[call-arg]

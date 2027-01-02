@@ -87,6 +87,7 @@ def settings(monkeypatch: pytest.MonkeyPatch, **env: str) -> Settings:
         "HTTPS_PROXY": "http://proxy:3128",
         "NO_PROXY": "local",
         "CLAUDE_CODE_OAUTH_TOKEN": "oauth-secret",
+        "CASTLINE_CLAUDE_AUTH": "subscription",
         **env,
     }.items():
         monkeypatch.setenv(k, v)
