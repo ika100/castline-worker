@@ -39,7 +39,8 @@ stay as spec 001 built them; AC-002.2 and AC-002.3 are guards on that behaviour.
   test, not a weaker one). Every other spec 001 acceptance test already sets
   `CASTLINE_CLAUDE_AUTH=subscription` in the harness (AC-002.5).
 - **Gitops:** the worker entry must carry `CASTLINE_CLAUDE_AUTH` from the install's auth mode, since
-  the default is gone; plan task g1 adds it unless the system plan already wires it.
+  the default is gone; the Secret `castline-claude` already carries it in every environment and the
+  worker lists it in `secretRefs`, so no gitops task is needed.
 - Departs from no note ("Files that change: config.py, checks.py, the start of worker.py,
   sdlc-foundry.version" is followed; `foundry.py` is touched only if v6.3.0 changed the build
   command's interface).
