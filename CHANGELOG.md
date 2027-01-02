@@ -3,6 +3,18 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2027-01-02
+
+### Added
+
+- The worker reports the check `claude_auth_mode`: it fails when `CASTLINE_CLAUDE_AUTH` is not `subscription` or
+  `api-key`. There is no default.
+
+### Changed
+
+- On a Claude subscription a build never gets an API key, even when the worker's own environment has one.
+- sdlc-foundry v6.3.0, the same release as castline-control 0.2.0. Update both together.
+
 ## [0.1.4] - 2027-01-02
 
 ### Fixed
