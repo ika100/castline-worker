@@ -10,12 +10,14 @@ tasks:
     covers: [AC-002.1, AC-002.3, AC-002.5]
     parallel_safe: true
     depends_on: []
+    done: true
   - id: t2
     title: Pin sdlc-foundry v6.3.0 and keep the build command and outcome pass-through working with it
     files: [sdlc-foundry.version, src/castline_worker/foundry.py, tests/unit/test_foundry.py]
     covers: [AC-002.2, AC-002.4, AC-002.5]
     parallel_safe: true
     depends_on: []
+    done: true
   - id: g1
     title: Set CASTLINE_CLAUDE_AUTH on the castline-worker entry from the install's auth mode
     repo: ika100/castline-gitops
@@ -25,6 +27,7 @@ tasks:
     covers: [AC-002.1]
     parallel_safe: true
     depends_on: []
+    done: true
 human_steps:
   - Confirm sdlc-foundry v6.3.0 is published and contains the fix of ika100/sdlc-foundry#1795, and that castline-control pins the same tag (spec A1)
 ---
