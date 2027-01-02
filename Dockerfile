@@ -4,7 +4,7 @@
 # holds it: without that, devbox replaces itself with the newest release at its first run and once a day after that.
 ARG DEVBOX_VERSION=0.23.2
 
-FROM python:3.12-slim AS builder
+FROM python:3.15-slim AS builder
 
 WORKDIR /app
 
@@ -18,7 +18,7 @@ COPY README.md ./
 RUN --mount=type=secret,id=netrc,target=/root/.netrc,required=false uv sync --locked --no-dev
 
 
-FROM node:22-bookworm-slim AS claude-cli
+FROM node:26-bookworm-slim AS claude-cli
 # Node LTS and the pinned Claude Code CLI; the runtime stage copies the result.
 ARG CLAUDE_CODE_VERSION=2.1.311
 RUN npm install -g --include=optional --prefix /opt/claude "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" && npm cache clean --force
@@ -105,7 +105,7 @@ RUN for file in nixos/modules/profiles/keys/ssh_host_ed25519_key pkgs/by-name/li
 RUN chmod -R a+rX /nix/var
 
 
-FROM python:3.12-slim AS runtime
+FROM python:3.15-slim AS runtime
 # Links the GHCR package to this repository, so CI's GITHUB_TOKEN can push to it (no manual "Manage Actions access" step).
 LABEL org.opencontainers.image.source="https://github.com/ika100/castline-worker" \
       org.opencontainers.image.description="Worker: one slot of pinned sdlc-foundry, own worktree and token, pulls its next unit from control"
