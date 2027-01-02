@@ -21,7 +21,7 @@ No limit, pace or estimate logic was added to the worker; the outcome stays opaq
 - `.secrets.baseline.json` changed, in no task's `files` (three test fixture strings in new tests); acceptable, test values only.
 - `tests/acceptance/test_ac_001_8_checks_report.py` changed (expected check set gains `claude_auth_mode`); acceptable, stricter and decided in design.md. The phase 3 note "no acceptance test changed" refers to the spec 002 tests.
 - `src/castline_worker/foundry.py` untouched, as the plan allows when v6.3.0's build command is unchanged.
-- g1 (gitops, `CASTLINE_CLAUDE_AUTH` on the worker entry) is marked done; it lives in ika100/castline-gitops and is not verified from this repo.
+- g1 (gitops) was removed from the plan: the Secret `castline-claude` already carries `CASTLINE_CLAUDE_AUTH` in every environment and the worker lists it in `secretRefs`, so castline-gitops needs no change.
 
 ## Contract
 
