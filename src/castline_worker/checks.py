@@ -16,22 +16,33 @@ HOSTS: tuple[tuple[str, str], ...] = (
 TIMEOUT_SECONDS = 10
 
 
+def _auth_mode_check(settings: Settings) -> Check:
+    if settings.claude_auth_mode is not None:
+        return Check(name="claude_auth_mode", status="ok", fix=None)
+    why = "it is missing" if not (settings.claude_auth or "").strip() else "its value is neither"
+    return Check(
+        name="claude_auth_mode",
+        status="fail",
+        fix=f"set CASTLINE_CLAUDE_AUTH to subscription or api-key ({why})",
+    )
+
+
 def _credential_check(settings: Settings) -> Check:
+    mode = settings.claude_auth_mode
+    if mode is None:
+        return Check(
+            name="claude_credential",
+            status="fail",
+            fix="set CASTLINE_CLAUDE_AUTH first: it decides which Claude credential is used",
+        )
     secret = settings.claude_credential()
     if secret is not None and secret.get_secret_value():
         return Check(name="claude_credential", status="ok", fix=None)
-    variable = (
-        "ANTHROPIC_API_KEY"
-        if settings.claude_auth_mode == "api-key"
-        else ("CLAUDE_CODE_OAUTH_TOKEN")
-    )
+    variable = "ANTHROPIC_API_KEY" if mode == "api-key" else "CLAUDE_CODE_OAUTH_TOKEN"
     return Check(
         name="claude_credential",
         status="fail",
-        fix=(
-            f"set {variable} in the castline-claude secret "
-            f"(CASTLINE_CLAUDE_AUTH={settings.claude_auth_mode})"
-        ),
+        fix=f"set {variable} in the castline-claude secret (CASTLINE_CLAUDE_AUTH={mode})",
     )
 
 
@@ -81,7 +92,7 @@ def _version(settings: Settings) -> str:
 
 
 def run_checks(settings: Settings, transport: httpx.BaseTransport | None = None) -> ChecksReport:
-    checks = [_credential_check(settings)]
+    checks = [_auth_mode_check(settings), _credential_check(settings)]
     checks.extend(_proxy_check(name, url, settings, transport) for name, url in HOSTS)
     return ChecksReport(
         sdlc_foundry_version=_version(settings),

@@ -154,7 +154,19 @@ class Worker:
         except OSError as exc:
             log.error("wipe_failed", error=type(exc).__name__)
 
+    def _hold(self) -> None:
+        """No valid Claude auth mode: claim nothing, stay not ready until terminated."""
+        missing = not (self.settings.claude_auth or "").strip()
+        reason = "missing" if missing else "not subscription or api-key"
+        log.error("claude_auth_mode_invalid", reason=reason)
+        while True:
+            if self._abort.is_set():
+                raise _End(1)
+            self._nap(CLAIM_IDLE_SECONDS)
+
     def _life(self) -> int:
+        if self.settings.claude_auth_mode is None:
+            self._hold()
         claimed = self._claim()
         claim = claimed.claim
         log.info("claim_received", claim_id=claim.claim_id, item_id=claim.item_id)
