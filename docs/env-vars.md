@@ -20,7 +20,7 @@ Read by `castline_worker.config.Settings`, loaded lazily when the worker starts.
 | `HOSTNAME` | _(required)_ | The `worker_id` (at most 253 characters); set by the container runtime. |
 | `HTTPS_PROXY` | _(required)_ | Egress proxy; the system provides it. |
 | `NO_PROXY` | `""` | Hosts that bypass the proxy. |
-| `CASTLINE_CLAUDE_AUTH` | `subscription` | `subscription` or `api-key`: which Claude credential variable is used. |
+| `CASTLINE_CLAUDE_AUTH` | _(required)_ | `subscription` or `api-key` (exactly, case-sensitive): which Claude credential variable is used. Missing or any other value: the worker still starts and reports its checks (`claude_auth_mode` fails), but claims nothing and is not ready. |
 | `CLAUDE_CODE_OAUTH_TOKEN` | _(unset, secret)_ | Claude credential in `subscription` mode. |
 | `ANTHROPIC_API_KEY` | _(unset, secret)_ | Claude credential in `api-key` mode. |
 | `CASTLINE_CLAUDE_CREDENTIAL_EXPIRES_AT` | _(unset)_ | Optional RFC 3339 expiry of the Claude credential, for the checks report. |

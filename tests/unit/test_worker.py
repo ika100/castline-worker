@@ -39,6 +39,7 @@ def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
         "CASTLINE_WORKER_AUTH": "auth-value",
         "HOSTNAME": "worker-0",
         "HTTPS_PROXY": "http://127.0.0.1:9",
+        "CASTLINE_CLAUDE_AUTH": "subscription",
         "CASTLINE_SDLC_FOUNDRY_VERSION_FILE": str(tmp_path / "version"),
     }.items():
         monkeypatch.setenv(name, value)
@@ -77,6 +78,31 @@ def test_terminate_ends_the_claim_loop_wipes_and_does_not_exit(
     assert exits == []  # SIGTERM: the lifespan ends the process, not the worker
     assert list(worktree.iterdir()) == []
     assert control.claims == 1  # never asked twice while idle-waiting
+
+
+def test_invalid_auth_mode_holds_without_claiming_and_ends_on_terminate(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CASTLINE_CLAUDE_AUTH", "Subscription")
+    held = Settings()  # type: ignore[call-arg]
+    assert held.claude_auth_mode is None
+    control = IdleControl()
+    exits: list[int] = []
+    worker = Worker(
+        settings=held,
+        control=control,  # type: ignore[arg-type]
+        workspace=Workspace(tmp_path / "wt", tmp_path / "rt"),
+        exit=exits.append,
+    )
+    thread = threading.Thread(target=worker.run, daemon=True)
+    thread.start()
+    assert not control.answered.wait(0.5)
+    worker.terminate()
+    thread.join(timeout=10)
+    assert not thread.is_alive()
+    assert control.claims == 0
+    assert not worker.ready.is_set()
+    assert exits == []
 
 
 def test_violation_exits_one_before_any_control_call(
